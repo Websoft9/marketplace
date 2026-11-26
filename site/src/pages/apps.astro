@@ -516,10 +516,6 @@ const screenshotsHref =
           </button>
         </div>
 
-        <div class="app-card-status">
-          <span class="status status-${status}">${statusLabels[status]}</span>
-        </div>
-
         <div class="app-card-platforms">
           ${platforms.length > 0
             ? platforms.map((platform) => {
@@ -535,7 +531,7 @@ const screenshotsHref =
                     >${platform.label}${links.length > 1 ? ` · ${links.length}` : ""}</a>`
                   : "";
               })
-            : html`<span class="empty-cell">暂无上架平台</span>`}
+            : html`<span class="app-card-unlisted">未上架</span>`}
         </div>
       </article>
     `;

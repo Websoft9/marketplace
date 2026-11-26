@@ -34,6 +34,7 @@ const appsHref = `${basePath}/apps`;
     hideDataError,
     setContent,
     showDataError,
+    wireCopyButtons,
     wireRefreshButtons,
     type SafeHtml,
   } from "../../lib/client/dom";
@@ -105,6 +106,7 @@ const appsHref = `${basePath}/apps`;
   }
 
   wireRefreshButtons();
+  wireCopyButtons();
 
   loadMarketplaceData({
     onUpdate: (data, status) => render(data, status, key),

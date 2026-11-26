@@ -859,6 +859,7 @@ tr[hidden] {
   display: flex;
   align-items: flex-start;
   gap: 18px;
+  width: 100%;
 }
 
 .detail-logo {
@@ -881,12 +882,78 @@ tr[hidden] {
   letter-spacing: -0.03em;
 }
 
-.detail-links {
+.detail-heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.detail-title-row {
   display: flex;
   align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.detail-title-row h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detail-title-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.detail-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  text-decoration: none;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.detail-icon-link:hover {
+  border-color: #bfdbfe;
+  background: var(--brand-soft);
+  color: #1d4ed8;
+}
+
+.detail-icon-link:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.detail-icon-link svg {
+  width: 16px;
+  height: 16px;
+}
+
+.detail-summary {
+  display: flex;
+  align-items: flex-start;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 12px;
+}
+
+.detail-summary > span {
+  min-width: 0;
+}
+
+.detail-summary .icon-copy-button {
+  margin-top: 2px;
 }
 
 .detail-grid {
@@ -920,8 +987,15 @@ tr[hidden] {
   border-top: 1px solid var(--line);
 }
 
+.detail-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
 .detail-section h3 {
-  margin: 0 0 6px;
+  margin: 0;
   color: var(--subtle);
   font-size: 0.7rem;
   font-weight: 700;
@@ -985,6 +1059,13 @@ a.chip:hover {
 .detail-facts code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.78rem;
+}
+
+.detail-fact-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .detail-marketplaces {
@@ -2371,12 +2452,6 @@ a.app-card-name:hover {
   text-decoration: underline;
 }
 
-.app-card-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .app-card-platforms {
   display: flex;
   flex-wrap: wrap;
@@ -2400,6 +2475,19 @@ a.app-card-name:hover {
   border-color: #bfdbfe;
   background: var(--brand-soft);
   color: #1d4ed8;
+}
+
+.app-card-unlisted {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid #fdba74;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 @media (max-width: 560px) {
