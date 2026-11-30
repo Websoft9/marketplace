@@ -1,6 +1,6 @@
 # App-specific offer settings
 
-One shared AWS template renders every application. Some applications need a
+Shared AWS and Azure templates render every application. Some applications need a
 different label, sentence or version wording. Those settings are declared per
 application in a repository file; they are not facts and do not belong in
 Contentful.
@@ -80,6 +80,13 @@ It also exposes a `branding` namespace with `titleTrademark`, which defaults to
 `catalog.trademark`. Only `ProductTitle` uses it; the long description, pricing
 copy and trademark statement keep the catalog trademark. Offer-code title
 variants insert their labels after `titleTrademark`, not after the catalog value.
+
+The Azure draft adapter uses the same edition/branding helpers and shared
+`version_values()` display logic. Its title uses special branding, while the
+offer alias (`<catalog trademark> with Websoft9`) and body use the real
+trademark. `versions.included` adds a single eligible release or the curated
+multi-version selection suffix to its HTML description. Console releases keep
+their complete patch version and are separate from application version choices.
 
 `multiVersion` is read directly by `render()`; it only enables the
 multi-version `{versions.choice}` wording and the `... for selection` suffix

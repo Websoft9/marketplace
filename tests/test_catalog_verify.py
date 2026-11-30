@@ -227,6 +227,46 @@ class CatalogVerifyTests(unittest.TestCase):
         self.assertEqual(result["errors"], 1)
         self.assertIn("JSON Boolean", result["issues"][0]["message"])
 
+    def test_industry_ids_must_come_from_the_standard_table(self) -> None:
+        valid = dataset(app("odoo", "Odoo", industry=["retail", "manufacturing"]))
+        result = catalog_verify.verify(valid, fields=["industry"], profile="generated")
+        self.assertEqual(result["issues"], [])
+
+        cases = {
+            "title": (["Retail"], "must use industry id"),
+            "unknown": (["not-a-real-industry"], "not in config/industries.json"),
+            "duplicate": (["retail", "retail"], "duplicates"),
+            "too-many": (
+                [
+                    "retail", "manufacturing", "healthcare", "education", "banking",
+                    "insurance", "travel", "utilities", "energy", "automotive",
+                    "media-entertainment",
+                ],
+                "maximum 10",
+            ),
+        }
+        for label, (value, message) in cases.items():
+            with self.subTest(label=label):
+                data = dataset(app("odoo", "Odoo", industry=value))
+                result = catalog_verify.verify(
+                    data, fields=["industry"], profile="generated")
+                self.assertGreater(result["errors"], 0)
+                self.assertTrue(
+                    any(message in issue["message"] for issue in result["issues"]),
+                    result["issues"],
+                )
+
+    def test_generated_industry_requires_a_non_empty_selection(self) -> None:
+        data = dataset(app("odoo", "Odoo", industry=[]))
+        self.assertEqual(catalog_verify.verify(data, fields=["industry"])["errors"], 0)
+        self.assertGreater(
+            catalog_verify.verify(
+                data, fields=["industry"], profile="generated")["errors"],
+            0,
+        )
+        pushed = catalog_verify.verify(data, fields=["industry"], profile="push")
+        self.assertEqual(pushed["checked"]["odoo"]["industry"], "skipped-empty")
+
     def test_missing_field_is_an_error(self) -> None:
         item = app("odoo", "Odoo")
         del item["summary"]

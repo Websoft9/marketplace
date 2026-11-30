@@ -80,7 +80,7 @@ includes drafts; linked fields may remain as link objects in that mode.
 | `--content-type` | `product` | Content type id |
 | `--locale` | `en-US` | English locale |
 | `--id-field` | `key` | Contentful field containing the app id (`wordpress`) |
-| `--fields` | `trademark,overview,keywords,usecases,relatedApps,summary,hasenterprise,description` | Requested field ids |
+| `--fields` | `trademark,overview,keywords,usecases,relatedApps,summary,hasenterprise,description,industry` | Requested field ids |
 | `--catalog` | configured `product_en.json` URL | Target application list (URL or local file) |
 | `--offer` | `sources.offer-codes.url` in `config/sources.json` | Published offer-codes artifact URL, local JSON file, or directory used to add per-platform `offerCodes` |
 | `--skip-offer-codes` | off | Do not read the offer-codes matrix; the apply workflow resolves codes live |
@@ -100,6 +100,12 @@ array resolved to each entry's Trademark. Results are filtered to applications
 present in the target catalog, removing self-references and duplicates; use
 `--raw` to keep the unfiltered links.
 `hasenterprise` also matches `hasEnterprise` and `has_enterprise`.
+`industry` is the Contentful **Industry** field, an array of linked `delivery`
+entries. Default pulls resolve each link to the linked delivery entry's `key`,
+producing an id array such as `["retail", "manufacturing"]`; use `--raw` to keep
+the link objects. Ids must exist in `config/industries.json`; unresolved links
+and keys outside that table are dropped and counted on stderr. Unlike
+`relatedApps`, the values are not filtered against the target catalog.
 `description` is the Contentful **Description** Markdown text field (API id
 `description`; field-id matching also accepts `Description`). Default pulls
 include it as the local `description` key. Markdown headings, links, code blocks,
@@ -134,6 +140,7 @@ pulled order:
       "relatedApps": ["PostgreSQL", "pgAdmin"],
       "summary": "...",
       "hasenterprise": false,
+      "industry": ["retail", "manufacturing"],
       "offerCodes": {
         "aws": ["wp-example-code"],
         "azure": ["publisher.offer"]

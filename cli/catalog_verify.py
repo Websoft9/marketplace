@@ -14,6 +14,8 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from .industries import industry_ids, title_to_id
+
 FIELDS = (
     "trademark",
     "overview",
@@ -23,6 +25,7 @@ FIELDS = (
     "summary",
     "hasenterprise",
     "description",
+    "industry",
 )
 GENERATED_FIELDS = ("overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise")
 
@@ -32,6 +35,7 @@ MAX_DESCRIPTION_WORDS = 150
 MAX_USECASES = 10
 MAX_USECASE_WORDS = 4
 MAX_RELATED_APPS = 8
+MAX_INDUSTRIES = 10
 MAX_KEYWORD_CHARS = 50
 TRAILING_PUNCTUATION = ".,;:!?"
 GENERIC_RUNTIME = {"docker", "nginx", "kubernetes", "linux", "containerd", "podman"}
@@ -147,6 +151,9 @@ def verify(
         and item["trademark"].strip()
     }
 
+    industry_selected = check_content and "industry" in selected_fields
+    industry_table = industry_ids() if industry_selected else frozenset()
+    industry_titles = title_to_id() if industry_selected else {}
     checked: dict[str, dict[str, str]] = {}
     for app_id in selected:
         item = by_id.get(app_id)
@@ -164,7 +171,8 @@ def verify(
                     _issue(issues, "error", app_id, name, "must be an array of application Trademarks")
             else:
                 _check_field(item, name, trademarks, issues,
-                             require_non_empty or profile == "generated", generated=profile == "generated")
+                             require_non_empty or profile == "generated", generated=profile == "generated",
+                             industry_table=industry_table, industry_titles=industry_titles)
             if profile == "generated":
                 _check_generated(item, name, issues)
             field_issues = issues[start:]
@@ -250,6 +258,8 @@ def _check_field(
     require_non_empty: bool,
     *,
     generated: bool = False,
+    industry_table: frozenset[str] | None = None,
+    industry_titles: dict[str, str] | None = None,
 ) -> None:
     app_id = item["id"]
     if name not in item:
@@ -278,6 +288,60 @@ def _check_field(
             _issue(issues, "error", app_id, name, "must not be empty")
     elif name == "trademark":
         _check_string(app_id, name, value, issues)
+    elif name == "industry":
+        _check_industry(
+            app_id, value, issues, require_non_empty,
+            generated=generated,
+            industry_table=industry_table or industry_ids(),
+            industry_titles=industry_titles or title_to_id(),
+        )
+
+
+def _check_industry(
+    app_id: str,
+    value: Any,
+    issues: list[dict[str, str]],
+    require_non_empty: bool,
+    *,
+    generated: bool,
+    industry_table: frozenset[str],
+    industry_titles: dict[str, str],
+) -> None:
+    """Validate buyer-industry ids against the standard table."""
+    if not isinstance(value, list):
+        _issue(issues, "error", app_id, "industry", "must be an array of industry ids")
+        return
+    if not value:
+        if generated or require_non_empty:
+            _issue(issues, "error", app_id, "industry",
+                   f"must contain 1-{MAX_INDUSTRIES} industry ids")
+        return
+    if len(value) > MAX_INDUSTRIES:
+        _issue(issues, "error", app_id, "industry",
+               f"has {len(value)} industries, maximum {MAX_INDUSTRIES}")
+    seen: set[str] = set()
+    for index, item in enumerate(value):
+        if not isinstance(item, str):
+            _issue(issues, "error", app_id, "industry", f"[{index}] must be a string industry id")
+            continue
+        if item != item.strip():
+            _issue(issues, "error", app_id, "industry", f"[{index}] has surrounding whitespace")
+        if not item:
+            _issue(issues, "error", app_id, "industry", f"[{index}] is empty")
+            continue
+        if item in seen:
+            _issue(issues, "error", app_id, "industry", f"[{index}] duplicates {item!r}")
+            continue
+        seen.add(item)
+        if item in industry_table:
+            continue
+        title_id = industry_titles.get(item.casefold())
+        if title_id:
+            _issue(issues, "error", app_id, "industry",
+                   f"[{index}] must use industry id {title_id!r}, not title {item!r}")
+        else:
+            _issue(issues, "error", app_id, "industry",
+                   f"[{index}] {item!r} is not in config/industries.json")
 
 
 def _check_string(app_id: str, name: str, value: Any, issues: list[dict[str, str]]) -> None:

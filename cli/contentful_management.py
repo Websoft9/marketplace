@@ -13,12 +13,14 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .contentful import ContentfulError, USER_AGENT, _field_matcher, load_target_catalog, select_target_keys
+from .industries import industry_ids
 from .marketplace import CATALOG_URL
 from . import catalog_verify
 
 DEFAULT_API_URL = "https://api.contentful.com"
-ALLOWED_INPUT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise", "description")
+ALLOWED_INPUT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise", "description", "industry")
 IGNORED_INPUT_FIELDS = ("offerCodes", "logo", "screenshots")
+INDUSTRY_CONTENT_TYPE = "delivery"
 Progress = Callable[[str], None]
 
 
@@ -313,6 +315,66 @@ def _related_app_id_map(
     return mapping
 
 
+def _industry_links(
+    value: Any,
+    industry_entry_ids: dict[str, str] | None,
+) -> list[dict[str, Any]]:
+    """Map standard industry ids to linked delivery entries."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+        raise ContentfulError("industry must be an array of industry ids.")
+    table = industry_ids()
+    ids: list[str] = []
+    for item in value:
+        item = item.strip()
+        if not item or item in ids:
+            continue
+        if item not in table:
+            raise ContentfulError(f"industry id not in config/industries.json: {item}")
+        ids.append(item)
+    if ids and not industry_entry_ids:
+        raise ContentfulError("industry resolution requires the Contentful delivery entries.")
+    links: list[dict[str, Any]] = []
+    missing: list[str] = []
+    for item in ids:
+        entry_id = (industry_entry_ids or {}).get(item)
+        if not entry_id:
+            missing.append(item)
+            continue
+        links.append({"sys": {"type": "Link", "linkType": "Entry", "id": entry_id}})
+    if missing:
+        raise ContentfulError(f"industry not found in Contentful: {', '.join(missing)}")
+    return links
+
+
+def _industry_entry_id_map(
+    *, token: str, space_id: str, environment: str, locale: str,
+    api_url: str, page_size: int, timeout: float, progress: Progress | None,
+) -> dict[str, str]:
+    entries = fetch_entries(
+        token=token, space_id=space_id, environment=environment,
+        content_type=INDUSTRY_CONTENT_TYPE, keys=None, ids=None,
+        api_url=api_url, page_size=page_size, timeout=timeout,
+        select="sys.id,fields.key", progress=progress,
+    )
+    mapping: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for entry in entries:
+        fields = entry.get("fields") or {}
+        key = _localized_text(fields.get("key"), locale)
+        entry_id = (entry.get("sys") or {}).get("id")
+        if not key or not isinstance(entry_id, str):
+            continue
+        if key in mapping and mapping[key] != entry_id:
+            ambiguous.add(key)
+            continue
+        mapping[key] = entry_id
+    if ambiguous:
+        raise ContentfulError(f"Ambiguous industry keys in Contentful: {', '.join(sorted(ambiguous))}")
+    return mapping
+
+
 def _validate_value(name: str, value: Any, meta: dict[str, Any]) -> None:
     field_type = meta.get("type")
     if field_type in {"Symbol", "Text"}:
@@ -365,9 +427,13 @@ def describe_changes(
     *,
     locale: str,
     related_app_ids: dict[str, str] | None = None,
+    industry_entry_ids: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Build a JSON-friendly before/after description for changed fields."""
     reverse = {entry_id: name for name, entry_id in (related_app_ids or {}).items()}
+    industry_reverse = {
+        entry_id: industry_id for industry_id, entry_id in (industry_entry_ids or {}).items()
+    }
     result: list[dict[str, Any]] = []
     for name in changed:
         schema_field = _field_matcher(schema, name)
@@ -381,6 +447,9 @@ def describe_changes(
         if name == "relatedApps":
             before = _display_related(before, reverse)
             after = _display_related(after, reverse)
+        elif name == "industry":
+            before = _display_related(before, industry_reverse)
+            after = _display_related(after, industry_reverse)
         result.append({
             "field": name,
             "before": {"present": before_present, "value": before},
@@ -397,6 +466,7 @@ def build_changes(
     clear: bool = False,
     related_app_ids: dict[str, str] | None = None,
     allowed_related_apps: set[str] | None = None,
+    industry_entry_ids: dict[str, str] | None = None,
     field_names: set[str] | None = None,
 ) -> tuple[dict[str, Any], list[str], list[str], list[str]]:
     """Merge only target fields/locale. Returns fields, changed, skipped-empty, unchanged."""
@@ -426,6 +496,11 @@ def build_changes(
             if meta.get("type") != "Array" or items_meta.get("linkType") != "Entry":
                 raise ContentfulError("Contentful relatedApps field is not a linked Entry array.")
             value = _related_app_links(value, related_app_ids, allowed_related_apps)
+        elif name == "industry":
+            items_meta = meta.get("items") or {}
+            if meta.get("type") != "Array" or items_meta.get("linkType") != "Entry":
+                raise ContentfulError("Contentful industry field is not a linked Entry array.")
+            value = _industry_links(value, industry_entry_ids)
         else:
             _validate_value(name, value, meta)
         empty = _is_empty(value)
@@ -447,7 +522,7 @@ def build_changes(
         else:
             current_container = {}
             current = raw
-        if name == "relatedApps":
+        if name in {"relatedApps", "industry"}:
             same = _link_ids(current) == _link_ids(value)
         else:
             same = current == value
@@ -590,6 +665,15 @@ def push(
             content_type=content_type.strip(), locale=locale, api_url=api_url,
             page_size=page_size, timeout=timeout, progress=progress,
             keys=tuple(catalog_keys) if catalog_keys else None)
+    industry_entry_ids: dict[str, str] | None = None
+    industry_selected = field_names is None or "industry" in field_names
+    if industry_selected and any(by_id[app].get("industry") for app in selected):
+        _print(progress, "Resolving industry ids to Contentful delivery entries")
+        industry_entry_ids = _industry_entry_id_map(
+            token=token.strip(), space_id=space_id.strip(), environment=environment.strip(),
+            locale=locale, api_url=api_url, page_size=page_size, timeout=timeout,
+            progress=progress,
+        )
     summary = {"selected": len(selected), "matched": 0, "updated": 0, "published": 0,
                "unchanged": 0, "skippedEmpty": 0, "missing": [], "errors": [],
                "changes": []}
@@ -607,7 +691,7 @@ def push(
             fields, changed, skipped, unchanged = build_changes(
                 by_id[app_id], entry, schema, locale=locale, clear=clear,
                 related_app_ids=related_app_ids, allowed_related_apps=resolved_allowed,
-                field_names=field_names)
+                industry_entry_ids=industry_entry_ids, field_names=field_names)
         except ContentfulError as error:
             summary["errors"].append(f"{app_id}: {error}")
             continue
@@ -618,6 +702,7 @@ def push(
                 "fields": describe_changes(
                     entry, fields, schema, changed, locale=locale,
                     related_app_ids=related_app_ids,
+                    industry_entry_ids=industry_entry_ids,
                 ),
             })
         if not changed:

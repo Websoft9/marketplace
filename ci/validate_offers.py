@@ -1,4 +1,4 @@
-"""Validate the AWS authoring template, shared vendor rules and app special cases without network calls."""
+"""Validate marketplace authoring templates, seller rules and special cases offline."""
 
 from __future__ import annotations
 
@@ -7,8 +7,9 @@ import re
 import sys
 from pathlib import Path
 
-from cli.offer import load_special_cases
+from cli.offer import load_special_cases, select_vendor, validate_vendor_catalog
 from cli.offer_assets import validate_assets_template
+from cli.azure_draft import build as build_azure_draft
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "listing"
@@ -89,12 +90,18 @@ def main() -> int:
         ):
             raise ValueError("asset template must use aws-ami-assets-v2 (schemaVersion 2)")
         validate_assets_template(asset_template)
-        validate_vendor(vendor)
+        validate_vendor_catalog(vendor)
+        _, profile = select_vendor(vendor, template.get("vendorId"))
+        validate_vendor(profile)
+        build_azure_draft({
+            "id": "example", "trademark": "Example",
+            "summary": "Example automation application", "overview": "Example application overview.",
+        }, "test1234")
         load_special_cases(DATA / "app-special-cases.json")
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(f"offer validation failed: {error}", file=sys.stderr)
         return 1
-    print("AWS copy/asset templates, vendor rules and app special cases are valid")
+    print("AWS copy/assets, Azure draft copy, vendor rules and app special cases are valid")
     return 0
 
 

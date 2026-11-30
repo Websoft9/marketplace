@@ -1,0 +1,334 @@
+# New VMLab Azure VM drafts
+
+## Scope
+
+`mk offer azure-draft create` creates a **new** `azureVirtualMachine` product
+and an `azureVM`, `en-us` listing in the VMLab Partner Center account. The
+separate `complete` command adds approved setup fields to a never-published
+Activepieces draft. `configure-plan` then applies explicitly requested CSP,
+price, trial, reservation and technical settings. All use Product Ingestion
+API version `2026-11-01` and never publish: no submission or lifecycle resources
+are sent. None uploads VM images or adds image versions. A saved draft is not
+deployable or ready for publication until image requirements and capability
+checks are completed separately.
+
+## Authoring
+
+`data/listing/templates/azure-ami-vmlab.json` remains an authoring template, not an
+API payload. The adapter renders selected catalog facts with the independent
+`vmlab` profile in `vendor.json`, escapes description text as HTML, and maps
+copy to Azure's `title`, `searchResultSummary`, `shortDescription`,
+`description`, `generalLinks`, `privacyPolicyLink` and `globalSupportWebsite`.
+No AWS field names are interpreted as Azure fields.
+
+Azure templates are seller-specific files. The current VMLab workflow uses
+`azure-ami-vmlab.json`; a future Websoft9 workflow can use a separate
+`azure-ami-websoft9.json` with independently maintained copy and configuration.
+No template inheritance or seller override layer is required. That future
+template/account routing is not implemented by this rename.
+
+The offer alias is `{catalog.trademark} with Websoft9`, independent of public
+title branding. Long description follows the supplied Azure example: intro,
+Highlights, What is included?, Getting started, About the application, Use
+Cases and Trademark statement. Sections contain escaped paragraph text and,
+where needed, `items` rendered as HTML `ul`/`li`; source HTML is never trusted.
+Optional `afterText` follows a section's list. The generic public title uses
+`branding.titleTrademark`, removing the previous automation-only wording.
+
+AWS and Azure share `version_values`, `edition_values`, `branding_values` and
+`app-special-cases.json`. Edition labels default to Community Edition only
+when `hasenterprise` is explicitly true; exceptions such as Community Server,
+Open Source, Open and Standalone override that label. Only titles use special
+branding (for example Document DB); aliases and body retain MongoDB.
+`multiVersion` enables slash-separated versions only with at least two
+distinct non-commercial display versions. `latest`, enterprise and standalone
+`ee` builds are excluded; app versions retain at most two dotted components
+and duplicates collapse. Single-version apps show the first eligible release
+without advertising selection. Related apps and use cases use explicit join
+filters and empty lists do not leave dangling separators.
+The adapter maps published catalog fields `hasEnterprise`, `useCases` and
+`relatedAppsCollection.items[].trademark` to canonical `hasenterprise`,
+`usecases` and `relatedApps` when the canonical fields are absent. Explicit
+canonical values take precedence. Empty text-only sections are omitted.
+
+`create --versions <URL-or-file>` defaults to the shared version source. The
+`websoft9` entry supplies the Console release, preserving its complete patch
+version. `--websoft9-version 2.2.8` explicitly overrides that release when it
+matches the actual image. Missing releases are omitted rather than invented.
+These are authoring inputs, not evidence of VM image contents. The current
+public source had no Websoft9 release on 2026-11-28. Template `reviewNotes`
+retain hardening/automation/AIOps capability review requirements.
+
+The 2026-11-28 copy-template changes were local only. Previously saved drafts,
+payloads and receipts were not rewritten or resubmitted.
+
+Application facts default to the published catalog URL from
+`config/sources.json`; this does not change the temporary Contentful catalog.
+`--catalog` can select a local catalog. The title is application-neutral.
+Required source fields are
+`id`, `trademark`, `summary` and `overview`.
+
+Reusable platform text, reseller disclosure and privacy/support links were
+observed on live VMLab WordPress and Mattermost listings on 2026-11-27. Their
+URLs are recorded in the vendor profile and template. Source listings are not
+proof of a new offer's image, hardening, SLA or fees. Those claims are not
+submitted by the draft template. Private support/engineering contacts are
+omitted during initial creation rather than copied or invented. `complete`
+copies them only under the user's explicit request and keeps private data in
+memory; it never writes contact details or subscription IDs to repository or
+local payload files.
+
+## Commands
+
+```sh
+# Render locally only; no seller authentication or seller write.
+mk offer azure-draft create --app activepieces --offer-id ap7k3m9x
+
+# Explicitly create the draft, with isolated VMLab credentials.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft create \
+  --app activepieces --offer-id ap7k3m9x --submit
+
+# Read job status and, when successful, verify the saved draft fields.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft status \
+  --offer-id ap7k3m9x
+
+# Read-only setup inspection (uses backend references; does not write remotely).
+mk --env-file .secrets/azure-vmlab.env offer azure-draft complete \
+  --offer-id ap7k3m9x
+
+# Explicitly save approved setup fields in the existing draft.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft complete \
+  --offer-id ap7k3m9x --submit
+
+# Check completion and verify hashes of saved fields without exposing values.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft complete-status \
+  --offer-id ap7k3m9x
+
+# Save explicit plan settings; CSP contact input is in a protected, ignored file.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft configure-plan \
+  --offer-id ap7k3m9x --csp-config .secrets/azure-vmlab-offer.env --submit
+
+# Verify the latest plan change, including CSP fields, without printing contacts.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft configure-plan-status \
+  --offer-id ap7k3m9x
+
+# After inspecting the previous job, save only revised recommendations/CSP opt-in.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft refine-plan \
+  --offer-id ap7k3m9x --submit
+mk --env-file .secrets/azure-vmlab.env offer azure-draft refine-plan-status \
+  --offer-id ap7k3m9x
+```
+
+The Offer ID is exactly eight lowercase ASCII letters/digits and is supplied
+explicitly. It is immutable after creation and must not be confused with the
+server-generated durable product UUID.
+
+## Safety and recovery
+
+- Use only `AZURE_VMLAB_*`; no fallback to Websoft9 credentials.
+- Before writing, verify an authenticated live product against VMLab's public
+  publisher catalog, then query the candidate ID across offer types. An
+  existing ID blocks creation instead of updating that offer.
+- Closed resource/field allowlists reject publishing, lifecycle changes,
+  private audience synchronization and image writes. The plan command permits
+  only the specifically requested rate, trial and reservation discounts.
+- POST is attempted once, never automatically retried. Redirects are blocked.
+- Payload and sanitized receipt live under ignored
+  `data/.work/azure-vmlab/<offer-id>-{draft,receipt}.json`. Persist request intent
+  before POST and job ID immediately after acceptance. The receipt prevents
+  repeat submission. A differing local payload is not overwritten.
+- On a timeout or missing job ID, inspect Partner Center before retrying.
+  Do not remove the receipt merely to force another POST. The server might
+  already have created the offer.
+- Status performs a bounded read, not a waiting loop. Successful completion is
+  followed by draft resource-tree read-back and field-by-field comparison with
+  the hash-protected local payload. Only sanitized status/identity data is
+  retained; tokens and raw seller trees/contacts are never stored or printed.
+- Draft vendor copy remains subject to its review notes. Saving a draft does
+  not override review requirements or authorize publication.
+
+## Approved draft setup
+
+`cli/azure_draft_setup.py` implements a separate closed eight-resource setup:
+
+- `property`: `standardMicrosoft`, empty general/custom amendments and custom
+  terms, **IT & Management Tools → Business Applications**. The category IDs
+  are confirmed against VMLab Mattermost and the current Microsoft taxonomy;
+  this category supports Azure portal discovery.
+- `listing`: preserve current public copy and add Partner support and
+  Engineering contacts from unanimous WordPress, Mattermost and MongoDB
+  references. Strip legacy phone punctuation without changing the digits to
+  meet current Partner Center formatting rules. Do not copy CSP contacts.
+- `price-and-availability-offer`: exactly one `subscription` preview audience,
+  selected by its VMLab label and identical ID across all three references.
+  This is **Preview Audience**, not plan private audiences. No private-audience
+  synchronization resource is permitted.
+- `plan`: one `standard` plan, alias **Activepieces Self-Hosted**, Azure Global
+  only. `plan-listing` supplies its English name, summary and description.
+  No pricing or technical configuration is inferred from another offer.
+- Three `listing-asset` resources: Large, Medium and Small logo slots use the
+  authorized `https://libs.websoft9.com/marketplace/azure/vmlab-logo.png` source.
+  Product Ingestion ingests the source PNG; no external token is forwarded.
+
+The template's `draftSetup` contains public configuration only. Contact and
+subscription values are fetched fresh using isolated VMLab credentials, never
+stored in `vendor.json`. If reference values differ or there is no unique
+VMLab-labelled subscription, stop and request explicit user input. The target
+must be an Activepieces VM in the authenticated account with no prior preview
+or live submissions and no existing plans. Setup cannot overwrite existing
+plans or edit previously published products.
+
+Before writing, apply the closed resource/field allowlist and validate all
+resources against current public Microsoft schemas. Persist only sanitized
+metadata, source image hash and field hashes in
+`data/.work/azure-vmlab/<offer-id>-setup-receipt.json`, then issue one POST.
+Never persist the raw setup payload. Repeat setup is blocked by its receipt;
+status reads verify the saved field hashes and retain no raw private values.
+Do not treat a running job as a completed upload or successful update.
+
+## Explicit plan configuration
+
+`cli/azure_draft_plan.py` operates only on the single unpublished `standard`
+plan of the Activepieces draft, with no uploaded image versions. It preserves
+existing contacts, markets, audience and public content, except for correcting
+the stale claim that the draft has no software price. Four resources are sent:
+English listing, plan pricing, technical configuration and plan listing.
+
+User-provided CSP values are loaded from a mode-600, git-ignored env file using
+`AZURE_VMLAB_CSP_NAME`, `AZURE_VMLAB_CSP_EMAIL`, `AZURE_VMLAB_CSP_PHONE`, and
+`AZURE_VMLAB_CSP_MARKETING_URL`. This file contains user-authored inputs, not
+copied backend responses. Raw API contact/audience data remains in memory.
+The supplied CSP email spelling is preserved, not automatically corrected.
+
+The current, explicitly approved configuration is stored as public fields in
+the Azure template's `planConfiguration`:
+
+- PAYG, `perCore`, USD **0.027/vCPU/hour**. USD is the documented implicit base
+  currency for this input mode; no unsupported currency field is sent.
+- Trial: `month`, `1`. Software reservations: `year`, `1`, 10% savings and
+  `year`, `3`, 40% savings. This is software pricing; infrastructure/third-party
+  charges are separate, including during the software trial.
+- `x64Gen2`, SKU `standard`, security type `trusted`; OS family `linux`, vendor
+  `ubuntu`. No Ubuntu release or image source is invented.
+- Recommended sizes, revised on 2026-11-28, in order:
+  `d2alds-standard-v7`, `d2ads-standard-v7`, `d4alds-standard-v7`,
+  `d4ads-standard-v7`, `e2ads-standard-v7`. These use Marketplace size
+  identifiers, not ARM names such as `Standard_D2alds_v7`. Microsoft documents
+  these v7 series as requiring OS images with NVMe support; actual image
+  compatibility and regional availability remain unverified.
+- Ports: HTTP 80, HTTP 443, Websoft9 Console 9000 and Applications 9001–9010,
+  all protocol `both`. Port 9000 is a management endpoint: restrict actual
+  deployment access as appropriate; editing this listing does not modify NSGs.
+- Supports extensions, backup, accelerated networking, NVMe, cloud-init,
+  Microsoft Entra login and remote connection are enabled as requested draft
+  capabilities, **not as verified image capabilities**.
+- `networkVirtualAppliance`, `supportsHibernation`, and
+  `requiresCustomArmTemplate` are false by explicit user agreement. Activepieces
+  is not an NVA; current Azure docs state Linux hibernation is incompatible
+  with Trusted Launch.
+- VM image versions remain empty. Capability flags require actual image tests
+  before publication. No resource deployment, image upload or launch occurs.
+
+There is no independent price-increase direction field in the current resource
+schema. This is initial pricing of an unpublished plan, not an increase of a
+live plan; the receipt explicitly records `priceChangeDirectionApplicable:
+false` rather than inventing an API field or claiming it was saved.
+
+The same one-POST/no-retry and protected receipt rules apply. Only hashes and
+sanitized metadata are stored in `<offer-id>-plan-receipt.json`. Once plan
+configuration supersedes the earlier listing snapshot, use
+`configure-plan-status`; earlier snapshot verification commands direct the
+caller to the latest stage rather than reporting an expected content change as
+an unexplained failure.
+
+Schema validation is not full business validation. Azure can persist some or
+all draft fields while returning `jobResult: failed`, for example when an
+image type has no actual image version. Status preserves that failure, reads
+back requested fields, and reports field verification separately from job
+validation. Do not retry the whole payload blindly after such a partial
+save. Integral JSON floats in reservation savings are normalized for
+comparison (10.0 equals the submitted 10); this never changes the price.
+
+### Scoped refinement
+
+`refine-plan` is a new, separately receipted change, not a retry of the failed
+price/technical request. It first verifies the previous job is terminal and
+its saved fields still match, then rechecks account ownership, never-published
+status and the single image-free standard plan. Only technical configuration
+and `reseller` resources are sent. Technical fields are preserved except for
+the five approved recommended sizes; the existing SKU allows only `trusted`.
+The current schema has no independent default-security field, so no such
+field is invented. Reseller state changes from `notSet` to `all`, with empty
+audiences, mapping to **Any partner in the CSP program**. CSP contacts and
+marketing URL are not changed; opt-in does not publish the offer.
+
+Request intent and sanitized hashes are saved to
+`<offer-id>-refinement-receipt.json` before one POST. Old plan receipts remain
+intact. `refine-plan-status` verifies the technical/reseller fields and the
+unchanged previous listing/pricing fields; `configure-plan-status` directs
+callers to this newer snapshot once a refinement receipt exists.
+
+## Verified creation
+
+On 2026-11-27, the Activepieces draft with external Offer ID `ap7k3m9x` was
+created in VMLab. Configure job `d5981df4-f6c8-4917-b470-6a61c0212759`
+completed with `succeeded`; draft resource-tree read-back matched all submitted
+English listing fields. Durable product ID:
+`product/0c143bb0-fe9f-41a0-8f15-0a34f308ec1b`.
+At initial creation only product/listing resources were submitted; no
+publication was requested.
+
+The subsequent approved setup job `74e549ac-eb8c-4cd1-ba51-7da9c93f5aba`
+completed with `succeeded` on 2026-11-27. Read-back verified the unamended
+standard contract, selected category, both contact records, exactly one
+VMLab preview subscription, the `standard` plan overview and three logo
+slots. The ingested asset bytes matched the specified source PNG. Azure
+normalizes the imported logo's friendly name to its filename; verification
+handles only this observed normalization. The source image is 216×216 and
+the asset store retains its original bytes for each slot.
+Plan durable ID:
+`plan/0c143bb0-fe9f-41a0-8f15-0a34f308ec1b/ebc4a2e6-d09f-4d4b-b2af-b3085c7b5c01`.
+At that setup stage, VM image/versions and pricing were still unconfigured.
+The offer remained draft.
+
+The plan configuration job `806b4cb0-8fa7-4630-bae5-b5a5604b4ca3` completed on
+2026-11-27 with **failed** business validation: each image type requires at
+least one active or deprecated VM image, and x64 Gen2 currently has none.
+Nevertheless, resource-tree read-back verified all requested CSP, pricing,
+trial, reservation and technical fields, plus the corrected listing copy.
+The receipt records `planConfigurationVerified: true` separately from
+`jobValidationPassed: false`. No retry or image upload was performed; a valid
+Activepieces image and version must be supplied before validation/publication
+can be completed. The offer remains draft.
+
+On 2026-11-28, refinement job `4f8e3761-2b97-40ef-9623-657ff3c2d2a9`
+completed with **failed** business validation. Its only two business errors
+were the same missing-image errors described above. Read-back verified the
+five v7 recommendations in order, the sole `trusted` security type, and
+`resellerChannelState: all` with no specific partner audience. Previous
+pricing, trial, reservations, contacts and listing copy also remained matched
+to their original field hashes. The new receipt again separates saved fields
+(`planConfigurationVerified: true`) from complete business validation
+(`jobValidationPassed: false`). No image was added or offer published.
+
+## Official references
+
+- https://learn.microsoft.com/en-us/partner-center/marketplace-offers/product-ingestion-api
+- https://learn.microsoft.com/en-us/partner-center/marketplace-offers/azure-vm-offer-listing
+- https://schema.mp.microsoft.com/schema/product/2026-11-01
+- https://schema.mp.microsoft.com/schema/listing/2026-11-01
+- https://schema.mp.microsoft.com/schema/configure/2026-11-01
+- https://schema.mp.microsoft.com/schema/property/2026-11-01
+- https://schema.mp.microsoft.com/schema/price-and-availability-offer/2026-11-01
+- https://schema.mp.microsoft.com/schema/plan/2026-11-01
+- https://schema.mp.microsoft.com/schema/plan-listing/2026-11-01
+- https://schema.mp.microsoft.com/schema/listing-asset/2026-11-01
+- https://learn.microsoft.com/en-us/partner-center/marketplace-offers/marketplace-categories-industries
+- https://learn.microsoft.com/en-us/partner-center/marketplace-offers/azure-vm-plan-pricing-and-availability
+- https://learn.microsoft.com/en-us/partner-center/marketplace-offers/azure-vm-plan-technical-configuration
+- https://learn.microsoft.com/en-us/azure/virtual-machines/trusted-launch
+- https://schema.mp.microsoft.com/schema/reseller/2026-11-01
+- https://learn.microsoft.com/en-us/partner-center/marketplace-offers/azure-vm-resell-csp
+- https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/daldsv7-series
+- https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dadsv7-series
+- https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/memory-optimized/eadsv7-series

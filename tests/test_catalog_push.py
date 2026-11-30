@@ -25,6 +25,7 @@ SCHEMA = {
     "keywords": {"type": "Array", "localized": True, "items": {"type": "Symbol"}},
     "useCases": {"type": "Array", "localized": False, "items": {"type": "Symbol"}},
     "relatedApps": {"type": "Array", "localized": False, "items": {"type": "Link", "linkType": "Entry"}},
+    "industry": {"type": "Array", "localized": False, "items": {"type": "Link", "linkType": "Entry"}},
     "summary": {"type": "Symbol", "localized": True},
     "hasenterprise": {"type": "Boolean", "localized": False},
     "other": {"type": "Symbol", "localized": False},
@@ -55,6 +56,7 @@ ITEM = {
     "hasenterprise": True,
 }
 RELATED_APP_IDS = {"PostgreSQL": "pg-entry", "pgAdmin": "pgadmin-entry"}
+INDUSTRY_ENTRY_IDS = {"retail": "industry-retail", "manufacturing": "industry-manufacturing"}
 RELATED_PRODUCTS = [
     {"sys": {"id": "pg-entry"}, "fields": {"trademark": {"en-US": "PostgreSQL"}}},
     {"sys": {"id": "pgadmin-entry"}, "fields": {"trademark": {"en-US": "pgAdmin"}}},
@@ -162,6 +164,39 @@ class BuildChangesTests(unittest.TestCase):
         with self.assertRaisesRegex(contentful.ContentfulError, "Unsupported push field"):
             cma.build_changes(ITEM, ENTRY, SCHEMA, field_names={"tags"})
 
+    def test_industry_ids_map_to_delivery_entry_links(self) -> None:
+        entry = {"fields": {"key": {"en-US": "wordpress"}}}
+        fields, changed, skipped, unchanged = cma.build_changes(
+            {"id": "wordpress", "industry": ["retail", "manufacturing", "retail"]},
+            entry, SCHEMA, industry_entry_ids=INDUSTRY_ENTRY_IDS,
+        )
+        self.assertEqual(changed, ["industry"])
+        self.assertEqual(skipped, [])
+        self.assertEqual(fields["industry"], {"en-US": [
+            {"sys": {"type": "Link", "linkType": "Entry", "id": "industry-retail"}},
+            {"sys": {"type": "Link", "linkType": "Entry", "id": "industry-manufacturing"}},
+        ]})
+        diff = cma.describe_changes(
+            entry, fields, SCHEMA, changed, locale="en-US",
+            industry_entry_ids=INDUSTRY_ENTRY_IDS,
+        )
+        self.assertEqual(diff[0]["before"], {"present": False, "value": None})
+        self.assertEqual(
+            diff[0]["after"]["value"], ["retail", "manufacturing"])
+
+    def test_industry_rejects_unknown_or_unmapped_ids(self) -> None:
+        entry = {"fields": {"key": {"en-US": "wordpress"}}}
+        with self.assertRaisesRegex(contentful.ContentfulError, "not in config/industries.json"):
+            cma.build_changes(
+                {"id": "wordpress", "industry": ["not-a-real-industry"]},
+                entry, SCHEMA, industry_entry_ids=INDUSTRY_ENTRY_IDS,
+            )
+        with self.assertRaisesRegex(contentful.ContentfulError, "not found in Contentful"):
+            cma.build_changes(
+                {"id": "wordpress", "industry": ["retail"]},
+                entry, SCHEMA, industry_entry_ids={"manufacturing": "industry-manufacturing"},
+            )
+
     def test_related_apps_drop_non_store_and_duplicates(self) -> None:
         item = {"id": "wordpress", "relatedApps": ["PostgreSQL", "NotInStore", "PostgreSQL"]}
         fields, changed, _, _ = cma.build_changes(
@@ -210,6 +245,12 @@ class InputTests(unittest.TestCase):
         self.assertEqual(order, ["wordpress"])
         self.assertIn("logo", by_id["wordpress"])
         self.assertIn("screenshots", by_id["wordpress"])
+
+    def test_pull_industry_is_accepted_by_push(self) -> None:
+        self.write({"items": [{**ITEM, "industry": ["retail"]}]})
+        by_id, order = cma.load_input(str(self.path))
+        self.assertEqual(order, ["wordpress"])
+        self.assertEqual(by_id["wordpress"]["industry"], ["retail"])
 
     def test_duplicate_and_missing_ids_fail(self) -> None:
         self.write({"items": [ITEM, ITEM]})
@@ -319,6 +360,35 @@ class PushTests(unittest.TestCase):
             {"sys": {"type": "Link", "linkType": "Entry", "id": "pg-entry"}},
             {"sys": {"type": "Link", "linkType": "Entry", "id": "pgadmin-entry"}},
         ]})
+
+    def test_industry_resolves_to_linked_delivery_entries(self) -> None:
+        self.path.write_text(json.dumps(
+            {"items": [{**ITEM, "industry": ["retail", "manufacturing"]}]}
+        ), encoding="utf-8")
+
+        def entries(**kwargs):
+            if kwargs.get("select") == "sys.id,fields.key":
+                return [
+                    {"sys": {"id": "industry-retail"}, "fields": {"key": {"en-US": "retail"}}},
+                    {"sys": {"id": "industry-manufacturing"}, "fields": {"key": {"en-US": "manufacturing"}}},
+                ]
+            if kwargs.get("select"):
+                return RELATED_PRODUCTS
+            if kwargs.get("keys"):
+                return [ENTRY]
+            return [ENTRY, *RELATED_PRODUCTS]
+
+        self.entries.side_effect = entries
+        summary = self.run_push()
+        self.assertEqual(summary["updated"], 1)
+        self.assertEqual(self.update.call_args.kwargs["fields"]["industry"], {"en-US": [
+            {"sys": {"type": "Link", "linkType": "Entry", "id": "industry-retail"}},
+            {"sys": {"type": "Link", "linkType": "Entry", "id": "industry-manufacturing"}},
+        ]})
+        industry_change = {
+            f["field"]: f for f in summary["changes"][0]["fields"]
+        }["industry"]
+        self.assertEqual(industry_change["after"]["value"], ["retail", "manufacturing"])
 
     def test_unresolved_related_app_is_reported(self) -> None:
         self.path.write_text(json.dumps({"items": [{"id": "wordpress", "relatedApps": ["Missing"]}]}),

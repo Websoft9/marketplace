@@ -139,8 +139,12 @@ No secret/token or raw seller response is printed or written. The public Catalog
 `/offers` interface used for visibility is unauthenticated; the newer `/products`
 API and its API key are not used. See [store-products.md](store-products.md).
 
-Only read-only product queries and local matrix generation are implemented;
-Azure plan/apply remains unsupported for both publishers.
+Read-only product queries and local matrix generation are supported. The
+separate `mk offer azure-draft` command can create new VMLab VM product/listing
+drafts and complete approved setup (terms, contacts, preview audience, logos,
+plan overview), plus explicit draft pricing/technical settings; see
+[azure-vm-draft.md](azure-vm-draft.md). Azure plan/apply and
+publication remain unsupported for both publishers.
 
 ### VMLab account isolation
 

@@ -1,0 +1,142 @@
+[
+    {
+        "id": "aerospace-defense",
+        "name": "Aerospace & Defense",
+        "description": "Aircraft and spacecraft manufacturers, defense contractors, satellite operators, and MRO providers. Software here covers engineering and PLM, mission and command systems, maintenance and MRO, supply chain, and export-control compliance such as ITAR and EAR."
+    },
+    {
+        "id": "agribusiness",
+        "name": "Agribusiness",
+        "description": "Farms, plantations, cooperatives, and agricultural input suppliers. Software here covers crop and farm management, precision agriculture, harvest and yield planning, traceability, and commodity trading."
+    },
+    {
+        "id": "automotive",
+        "name": "Automotive",
+        "description": "Vehicle manufacturers, dealerships, and aftermarket service providers. Software here covers dealer management, fleet telematics, connected-car platforms, parts inventory, and workshop scheduling."
+    },
+    {
+        "id": "banking",
+        "name": "Banking",
+        "description": "Retail, commercial, and private banks plus credit unions. Software here covers core banking, lending and onboarding, payments, fraud detection, regulatory reporting, and branch operations."
+    },
+    {
+        "id": "capital-markets",
+        "name": "Capital Markets",
+        "description": "Investment banks, broker-dealers, asset managers, exchanges, and clearing houses. Software here covers trading and order management, market data, portfolio and fund administration, risk analytics, and post-trade settlement."
+    },
+    {
+        "id": "chemicals",
+        "name": "Chemicals",
+        "description": "Chemical, petrochemical, and specialty material producers. Software here covers process manufacturing, batch and recipe management, EH&S compliance, and product stewardship."
+    },
+    {
+        "id": "communications",
+        "name": "Communications",
+        "description": "Telecom carriers, internet service providers, and unified communications vendors. Software here covers OSS/BSS, network monitoring, call centers, VoIP, messaging, and subscriber management."
+    },
+    {
+        "id": "construction-real-estate",
+        "name": "Construction & Real Estate",
+        "description": "General contractors, subcontractors, property developers, brokers, landlords, and facilities managers. Software here covers project and site management, estimating, BIM coordination, listings and leasing, property accounting, and building maintenance."
+    },
+    {
+        "id": "consumer-goods",
+        "name": "Consumer Goods",
+        "description": "Brands and distributors of food, beverage, apparel, electronics, and household products. Software here covers product lifecycle management, demand planning, trade promotion, and distribution."
+    },
+    {
+        "id": "education",
+        "name": "Education",
+        "description": "Schools, universities, research institutions, and training providers. Software here covers learning management, student information systems, admissions, assessment, research administration, and virtual classrooms."
+    },
+    {
+        "id": "energy",
+        "name": "Energy",
+        "description": "Oil and gas, power generation, and renewable energy producers and suppliers. Software here covers exploration and production data, grid and plant operations, asset maintenance, trading, and sustainability reporting."
+    },
+    {
+        "id": "healthcare",
+        "name": "Healthcare",
+        "description": "Hospitals, clinics, pharmacies, and healthcare payers. Software here covers electronic health records, practice management, telehealth, medical billing, and patient engagement."
+    },
+    {
+        "id": "high-tech",
+        "name": "High Tech",
+        "description": "Semiconductor, electronics, computer hardware, and telecommunications equipment manufacturers. Software here covers EDA and chip design flows, PLM, yield and quality analytics, and complex product supply chains."
+    },
+    {
+        "id": "hospitality",
+        "name": "Hospitality",
+        "description": "Hotels, resorts, restaurants, event venues, and short-term rental operators. Software here covers property management, restaurant POS, table and room booking, guest experience, and revenue management."
+    },
+    {
+        "id": "insurance",
+        "name": "Insurance",
+        "description": "Life, health, property and casualty, and reinsurance carriers plus brokers and agents. Software here covers policy administration, underwriting, claims, actuarial modeling, and agency distribution."
+    },
+    {
+        "id": "life-sciences",
+        "name": "Life Sciences",
+        "description": "Pharmaceutical, biotechnology, medical device, and clinical research organizations. Software here covers laboratory information management, clinical trials, regulatory submissions, and pharmacovigilance."
+    },
+    {
+        "id": "manufacturing",
+        "name": "Manufacturing",
+        "description": "Discrete and industrial manufacturers of machinery, equipment, and durable goods. Software here covers ERP, MES, production planning, PLM, quality management, and industrial IoT."
+    },
+    {
+        "id": "media-entertainment",
+        "name": "Media & Entertainment",
+        "description": "Publishers, broadcasters, studios, streaming services, music and gaming companies, and sports organizations. Software here covers content and rights management, production workflows, advertising sales, streaming delivery and DRM, ticketing, and audience analytics."
+    },
+    {
+        "id": "mining-metals",
+        "name": "Mining & Metals",
+        "description": "Mining companies and metals, paper, and building-material producers. Software here covers mine planning, asset and maintenance management, production costing, and commodity sales and trading."
+    },
+    {
+        "id": "nonprofit",
+        "name": "Nonprofit",
+        "description": "Charities, foundations, associations, and NGOs. Software here covers donor management, fundraising, volunteer coordination, grant tracking, and membership management."
+    },
+    {
+        "id": "professional-services",
+        "name": "Professional Services",
+        "description": "Consultancies, law firms, accounting practices, and IT service providers. Software here covers project and time tracking, billing, document management, CRM, and resource planning."
+    },
+    {
+        "id": "public-sector",
+        "name": "Public Sector",
+        "description": "Government agencies, municipalities, and public administrations. Software here covers case management, permitting, procurement, tax and revenue, citizen services, GIS, and records management. Defense contractors are covered under Aerospace & Defense."
+    },
+    {
+        "id": "retail",
+        "name": "Retail",
+        "description": "Store-based and e-commerce retailers and marketplaces. Software here covers point of sale, order management, inventory, merchandising, loyalty, and store operations."
+    },
+    {
+        "id": "software-it-services",
+        "name": "Software & IT Services",
+        "description": "Software vendors, SaaS companies, system integrators, managed service providers, and corporate IT departments. Software here covers DevOps, observability, identity, developer tools, help desk, and cloud infrastructure. Hardware and semiconductor manufacturers belong to High Tech."
+    },
+    {
+        "id": "transportation",
+        "name": "Transportation",
+        "description": "Freight forwarders, logistics carriers, rail and transit operators, and last-mile delivery providers. Software here covers fleet and route optimization, dispatch, warehouse and yard management, and shipment tracking."
+    },
+    {
+        "id": "travel",
+        "name": "Travel",
+        "description": "Airlines, cruise lines, tour operators, and travel agencies. Software here covers booking and reservations, global distribution, itinerary planning, and travel loyalty programs."
+    },
+    {
+        "id": "utilities",
+        "name": "Utilities",
+        "description": "Water, electricity, gas, and waste service providers. Software here covers metering and billing, outage management, field service dispatch, customer portals, and regulatory reporting."
+    },
+    {
+        "id": "wholesale-distribution",
+        "name": "Wholesale Distribution",
+        "description": "B2B distributors, wholesalers, and dealers. Software here covers order-to-cash, pricing and rebates, warehouse and inventory management, and self-service ordering portals."
+    }
+]

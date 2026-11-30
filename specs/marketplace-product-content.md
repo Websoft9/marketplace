@@ -19,8 +19,9 @@ per-application fact audit for unchanged source data and template output.
 | File | Responsibility |
 | --- | --- |
 | `data/.work/catalog.json` | Temporary Contentful application facts; git-ignored and not authoritative |
-| `data/listing/vendor.json` | Shared vendor identity, highlights, console capabilities, support and trademark text |
+| `data/listing/vendor.json` | Array of independent seller profiles with unique IDs; identity, highlights, console capabilities, support and trademark text |
 | `data/listing/templates/aws-ami.json` | Fixed copy structure with named placeholders, no credentials or per-product IDs |
+| `data/listing/templates/azure-ami-vmlab.json` | VMLab Azure VM draft-copy template consumed by `mk offer azure-draft`; not an API payload |
 | `data/listing/templates/aws-ami-assets.json` | Separate logo/promotional-media template; no copy fields |
 | `cli/aws_marketplace.py` | AWS Marketplace adapter: field names/limits, read normalization, update request shape |
 | `.github/workflows/offer-update.yml` | Manual AWS listing publication: preflight, preview, revision-bound plan, environment approval and apply |
@@ -61,8 +62,31 @@ namespace-qualified paths that map directly to source fields:
   defaults to `catalog.trademark` and is overridden per application in
   `data/listing/app-special-cases.json`
 - `{versions.*}` — selected application version, such as `{versions.version}`, the space-prefixed `{versions.choice}` used by `ShortDescription`, and the multi-version suffix `{versions.selection}`
-- `{vendor.*}` — vendor file, including indexed values such as
-  `{vendor.highlights[0]}`
+- `{vendor.*}` — the selected seller profile, including indexed values such as
+   `{vendor.highlights[0]}`
+
+`vendor.json` uses `schemaVersion: 2`, a `vendors` array, and
+`defaultVendorId: "websoft9"`. Each seller is an object with a unique `id`
+(`websoft9`, `vmlab`) and a display `name`. Existing Websoft9 copy is preserved
+in its array item. VMLab has a complete draft adapted from Websoft9 copy;
+its `contentStatus: "draft"` and `reviewNotes` identify unverified support,
+SLA, Console and billing claims. Draft seller copy adds a publication blocker
+until reviewed. Profiles never inherit another seller's fields. Partial
+profiles are valid source data, but rendering requires all applicable copy
+fields. Duplicate IDs, missing names, and invalid default IDs fail validation.
+The former flat and keyed-object structures are no longer accepted.
+
+Copy commands (`build`, `resolve`, `titles`, `plan`, `apply`) accept
+`--vendor-id <id>` to select a profile; `--vendor` remains the JSON file path.
+Omitting the ID selects `defaultVendorId`. Unknown IDs and missing copy fields
+fail without fallback. The selected ID is recorded as `vendorId` in the
+rendered bundle. The current AWS template is explicitly bound to
+`vendorId: "websoft9"`; another seller needs its own reviewed AWS template.
+The Azure draft template uses the explicitly selected VMLab profile. Its
+platform/reseller disclosure and privacy/support links were extracted from
+live VMLab WordPress and Mattermost listings; `azureCopyEvidence` records the
+sources. Unverified SLA/billing statements are not used by that template.
+Template identity placeholders use `{vendor.name}`, not `{vendor.vendor}`.
 
 Actual source locations remain in `config/marketplace.json` (offer) and
 `config/sources.json` (`sources.catalog.url` and `sources.versions.url`), or in command options;
@@ -100,9 +124,23 @@ joining it to the body text.
 preview but are never added to `content`, `plan`, or the `UpdateInformation`
 ChangeSet. Their `id` values leave room for separate Usage/Refund workflows later.
 
-Only the AWS AMI binding exists today; future platforms must add explicit
-templates/adapters rather than interpreting AWS fields for other platforms.
-Existing cloud task JSON schemas are unaffected.
+AWS build/plan/apply remains AWS-only. `cli/azure_draft.py` is a separate,
+narrow Azure Product Ingestion adapter for **new VMLab VM drafts**.
+Its authoring template uses the same edition, title-branding and curated
+version-display helpers as AWS, with HTML paragraphs/lists rather than AWS
+Markdown. Alias is `<catalog trademark> with Websoft9`; special branding only
+changes the public title. Application and Console release inputs remain
+separate, and listed versions are not evidence of image contents.
+`cli/azure_draft_setup.py` separately supports explicitly authorized draft
+setup: standard terms, category, reference contacts, one preview subscription,
+logos and plan overview. No submission, lifecycle, images, private-audience
+synchronization writes are supported. `cli/azure_draft_plan.py` additionally
+saves explicitly requested CSP, per-vCPU pricing, trial, software reservations
+and Ubuntu Gen2 Trusted Launch draft settings; it never uploads VM images.
+Private reference data stays
+in memory, not in vendor/template files. See
+[azure-vm-draft.md](azure-vm-draft.md). Existing cloud task JSON schemas are
+unaffected; this is not an Azure publication workflow.
 
 Application versions are supplied by `apps-verson.json`. An entry may provide a
 single `version` string, or a list via `version`/`versions`; the first value is

@@ -1,6 +1,6 @@
 ---
 name: app-content-gen
-description: Use when refreshing or improving English application metadata in the Contentful catalog, including Markdown descriptions, product summaries and overviews, search keywords, use cases, complementary app relationships, or commercial-edition facts. Gather official evidence, generate selected fields, and safely stage local changes through the CLI. Also supports pull-only requests. Does not push to Contentful, draft full marketplace listings, or check marketplace status and versions.
+description: Use when refreshing or improving English application metadata in the Contentful catalog, including Markdown descriptions, product summaries and overviews, search keywords, use cases, complementary app relationships, buyer-industry classification, or commercial-edition facts. Gather evidence, generate selected fields, and safely stage local changes through the CLI. Also supports pull-only requests. Does not push to Contentful, draft full marketplace listings, or check marketplace status and versions.
 ---
 
 # Application Content Gen
@@ -41,6 +41,7 @@ generate every field.
 | Add concrete use cases / "补充 WordPress 的使用场景" | `usecases` |
 | Verify current positioning and update copy / "核实 n8n 的当前定位，更新产品介绍" | `summary,overview`, based on current official evidence |
 | Curate complementary applications / "整理 n8n 的配套应用" | `relatedApps`, based on real supported relationships |
+| Assign buyer industries / "为 Odoo 补充行业分类" | `industry`, using the standard industry table |
 | Verify and update commercial-edition information / "核实并更新 Odoo 的商业版本信息" | `hasenterprise`, using the edition evidence rules |
 | Fetch existing Contentful records / "拉取 Odoo 和 WordPress 的应用资料到本地" | Pull-only; no generated fields |
 
@@ -61,7 +62,7 @@ refresh or generation write; report findings without changing the catalog.
 | Input | Required | Values |
 | --- | --- | --- |
 | `apps` | yes | Comma-separated ids such as `odoo,wordpress`, or `all`; may be resolved from explicitly named products in the request |
-| `fields` | no | Comma-separated catalog fields: `keywords`, `usecases`, `relatedApps`, `overview`, `summary`, `description`, `hasenterprise`; may be resolved from explicit natural-language generation intent |
+| `fields` | no | Comma-separated catalog fields: `keywords`, `usecases`, `relatedApps`, `overview`, `summary`, `description`, `hasenterprise`, `industry`; may be resolved from explicit natural-language generation intent |
 | `refresh` | no | `true` forces a fresh pull of the target applications before generation; default `false` |
 | `batch-size` | no | Applications per generation batch; default `20` |
 
@@ -108,6 +109,7 @@ loading this skill does not automatically load supporting files.
 | --- | --- |
 | Any generation | [field-rules.md](references/field-rules.md): hard constraints, editorial guidance and the selected field sections |
 | `relatedApps` | [related-apps.md](references/related-apps.md): complete stack rules and store-catalog candidates |
+| `industry` | [industry-rules.md](references/industry-rules.md): standard buyer-industry table, evidence levels and selection rules |
 | Framework/runtime with `usecases` or `hasenterprise` | [Frameworks and language runtimes](references/related-apps.md#frameworks-and-language-runtimes) |
 | Workflow/automation app with `summary` or `overview` | [Workflow tools with AI capability](references/related-apps.md#workflow-tools-with-ai-capability), checking whether native AI applies |
 | Pull-only | No generation references required |
@@ -205,6 +207,21 @@ open-source offer capabilities from commercial-only features. Role templates
 and AI-development requirements in the references are editorial policies, not
 evidence of bundled components or vendor functionality. The skill must review
 these semantics; CLI does not classify applications or verify those policies.
+
+For `industry`, use the app's buyer-industry fit, not its technical
+capabilities. Classify the role first: horizontal infrastructure, business
+software, or a vertical solution. For business software, read the vendor's
+official industries/solutions page once and map its list to standard ids; do not
+collapse an official multi-industry list to one id. If no official industry page
+exists, infer from the product's modules, workflows, target users, official
+feature/audience pages, public customer stories or partner ecosystem; usually
+keep 2-6 ids, each with a concrete basis, and report confidence. For horizontal
+infrastructure, no industry-page research is required; use
+`software-it-services` unless specific vertical evidence exists. Do not crawl
+documentation, blogs, review sites or many customer stories. Record the official
+URL or inference basis and mapped/omitted terms in the run report, never in the
+catalog. Values must be stable ids from `config/industries.json`; do not invent
+an industry label, use a display title, or pad to a fixed count.
 
 ### 3. Generate, review and commit in batches
 
@@ -352,7 +369,8 @@ After presenting the comparison:
   from an item. These three text fields may be generated from missing or null
   values when explicitly selected; do not broaden the field scope.
 - Evidence is insufficient for an application: skip that application, report
-  why, and continue with the rest.
+  why, and continue with the rest. For `industry`, this means no defensible
+  buyer industry from the standard table; do not invent tags to reach a count.
 - A value still violates the rules after one corrective pass: drop that
   application, report it, and continue.
 - Credentials are missing when a pull is required.

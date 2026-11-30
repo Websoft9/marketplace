@@ -58,6 +58,22 @@ class CatalogApplyTests(unittest.TestCase):
         self.assertEqual(Path(result["backup"]).read_bytes(), original)
         self.assertEqual(json.loads(self.output.read_text()), data)
 
+    def test_industry_can_be_committed_as_a_generated_field(self) -> None:
+        original = self.output.read_bytes()
+        data = copy.deepcopy(self.before)
+        data["items"][0]["industry"] = ["manufacturing", "retail"]
+        self.write(self.candidate, data)
+        result = catalog_apply.apply(
+            self.candidate, self.baseline, self.output,
+            app_ids=("odoo",), fields=("industry",),
+        )
+        self.assertEqual(result["changed"], {"odoo": ["industry"]})
+        self.assertEqual(Path(result["backup"]).read_bytes(), original)
+        self.assertEqual(
+            json.loads(self.output.read_text())["items"][0]["industry"],
+            ["manufacturing", "retail"],
+        )
+
     def test_description_can_be_generated_from_null(self) -> None:
         self.before["items"][0]["description"] = None
         self.write(self.output, self.before)

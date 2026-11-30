@@ -1,0 +1,454 @@
+- generic [active] [ref=f9e1]:
+  - generic [ref=f9e4]:
+    - generic [ref=f9e5]:
+      - button [ref=f9e6] [cursor=pointer]:
+        - img "Open navigation menu" [ref=f9e7]
+      - link [ref=f9e8] [cursor=pointer]:
+        - /url: https://aws.amazon.com/marketplace
+        - img "AWS Marketplace Home" [ref=f9e9]
+    - generic [ref=f9e27]:
+      - combobox "Search AWS Marketplace" [ref=f9e33]: ubuntu
+      - link "Agent mode" [ref=f9e34] [cursor=pointer]:
+        - /url: https://aws.amazon.com/marketplace/agentmode/#/?action=start-project&query=ubuntu
+    - generic [ref=f9e38]:
+      - button "English" [ref=f9e41] [cursor=pointer]
+      - link "Sign in" [ref=f9e49] [cursor=pointer]:
+        - /url: /marketplace/login?ref_=header_user_signin_desktop
+  - generic [ref=f9e50]:
+    - main [ref=f9e56]:
+      - region "Notifications":
+        - generic:
+          - generic:
+            - list "Notifications"
+      - generic [ref=f9e62]:
+        - generic [ref=f9e66]:
+          - generic [ref=f9e67]:
+            - group [ref=f9e68]:
+              - img "Info" [ref=f9e70]
+              - generic [ref=f9e74]:
+                - generic [ref=f9e75]: Get tailored recommendations
+                - generic [ref=f9e76]: Use agent mode to answer a few questions about your use case, or upload a requirements file to get started.
+            - link "Get started" [ref=f9e79] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/agentmode/#/?action=start-project&query=ubuntu
+          - button "Close" [ref=f9e81] [cursor=pointer]
+        - generic [ref=f9e84]:
+          - generic [ref=f9e89]:
+            - heading [level=2] [ref=f9e95] [cursor=pointer]:
+              - button "Refine results" [expanded] [ref=f9e97]
+            - group "Refine results" [ref=f9e102]:
+              - generic [ref=f9e106]:
+                - text: No filters available for search results.
+                - button "Reset search"
+                - text: to see all products.
+          - generic [ref=f9e109]:
+            - generic [ref=f9e111]:
+              - generic [ref=f9e112]:
+                - heading "Search results" [level=2] [ref=f9e113]
+                - 'button "Sort by: Relevance" [ref=f9e119]'
+              - generic [ref=f9e123]: 0 results
+            - generic [ref=f9e125]: Loading...
+            - list [ref=f9e143]:
+              - listitem [ref=f9e144]:
+                - button "Previous page" [disabled] [ref=f9e145]
+              - listitem [ref=f9e147]:
+                - 'button "Page: 1" [disabled] [ref=f9e148]': "1"
+              - listitem [ref=f9e149]:
+                - button "Next page" [disabled] [ref=f9e150]
+    - generic [ref=f9e155]:
+      - generic [ref=f9e156]:
+        - link "AWS Marketplace Blog" [ref=f9e157] [cursor=pointer]:
+          - /url: https://aws.amazon.com/blogs/awsmarketplace
+        - link "AWS Partners LinkedIn" [ref=f9e161] [cursor=pointer]:
+          - /url: https://www.linkedin.com/showcase/aws-partners/posts
+        - link "AWS on X" [ref=f9e165] [cursor=pointer]:
+          - /url: https://x.com/awscloud
+      - generic [ref=f9e171]:
+        - generic [ref=f9e172]:
+          - generic [ref=f9e175]:
+            - link "Solutions" [ref=f9e177] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions
+            - link "AI Agents & Tools" [ref=f9e179] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/ai-agents-and-tools
+            - link "AWS Well-Architected" [ref=f9e181] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/well-architected
+            - link "Business Applications" [ref=f9e183] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/business-applications
+            - link "CloudOps" [ref=f9e185] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/cloudops?ref_=mp_nav_solutions_cldops
+            - link "Data & Analytics" [ref=f9e187] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/data-analytics
+            - link "Data Products" [ref=f9e189] [cursor=pointer]:
+              - /url: https://aws.amazon.com/data-exchange/
+            - link "DevOps" [ref=f9e191] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/devops
+            - link "Digital Sovereignty" [ref=f9e193] [cursor=pointer]:
+              - /url: /marketplace/solutions/digital-sovereignty?ref_=mp_nav_solutions_digsov
+            - link "Generative AI" [ref=f9e195] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/generative-ai?ref_=mp_nav_solutions_genai
+            - link "Infrastructure Software" [ref=f9e197] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/infrastructure-software
+            - link "Internet of Things" [ref=f9e199] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/IoT
+            - link "Machine Learning" [ref=f9e201] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/machine-learning
+            - link "Managed Services Providers" [ref=f9e203] [cursor=pointer]:
+              - /url: /marketplace/solutions/managed-services-providers
+            - link "Migration" [ref=f9e205] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/migration
+            - link "Security" [ref=f9e207] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/security
+            - link "Advertising & Marketing" [ref=f9e209] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/advertising-marketing?ref_=mp_ft_solution_adm
+            - link "Energy" [ref=f9e211] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/energy
+            - link "Engineering, Construction & Real Estate" [ref=f9e213] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/engineering-construction-real-estate?ref_=mp_nav_solution_ecre
+            - link "Financial Services" [ref=f9e215] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/financial-services
+            - link "Healthcare" [ref=f9e217] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/healthcare?ref_=mp_ft_solutions_hlth
+            - link "Industrial" [ref=f9e219] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/industrial
+            - link "Life Sciences" [ref=f9e221] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/life-sciences?ref_=mp_ft_solutions_lfsci
+            - link "Media & Entertainment" [ref=f9e223] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/media-entertainment
+            - link "Nonprofit" [ref=f9e225] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/public-sector/npo
+            - link "Public Health" [ref=f9e227] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/publichealth
+            - link "Public Sector" [ref=f9e229] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/public-sector
+            - link "Retail" [ref=f9e231] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/retail?ref_=mp_nav_solution_ret
+            - link "Sustainability" [ref=f9e233] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/sustainability?ref_=mp_nav_solution_sus
+            - link "Telecommunications" [ref=f9e235] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/telecom
+            - link "AWS Control Tower" [ref=f9e237] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/control-tower
+            - link "AWS PrivateLink" [ref=f9e239] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/privatelink
+            - link "Pre-trained Amazon SageMaker Models" [ref=f9e241] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/solutions/machine-learning/pre-trained-models
+          - generic [ref=f9e242]:
+            - generic [ref=f9e244]:
+              - link "Ad Tech" [ref=f9e246] [cursor=pointer]:
+                - /url: /marketplace/b/89245e70-c008-498e-9f46-9169c063d3f2?ref_=mp_nav_category_89245e70-c008-498e-9f46-9169c063d3f2
+              - link "Ad Verification" [ref=f9e248] [cursor=pointer]:
+                - /url: /marketplace/b/fab9142b-19c0-495b-a315-e33307d76340?ref_=mp_nav_category_fab9142b-19c0-495b-a315-e33307d76340
+              - link "Brand Safety" [ref=f9e250] [cursor=pointer]:
+                - /url: /marketplace/b/6ecba68d-9139-42fd-8d47-6fb44e429231?ref_=mp_nav_category_6ecba68d-9139-42fd-8d47-6fb44e429231
+              - link "Curation" [ref=f9e252] [cursor=pointer]:
+                - /url: /marketplace/b/4b2b511a-1d5e-42c9-ac1e-66da9275f49d?ref_=mp_nav_category_4b2b511a-1d5e-42c9-ac1e-66da9275f49d
+              - link "Data Enrichment" [ref=f9e254] [cursor=pointer]:
+                - /url: /marketplace/b/d485a3bb-1650-43c0-a7c2-eca5091a0fbd?ref_=mp_nav_category_d485a3bb-1650-43c0-a7c2-eca5091a0fbd
+              - link "Fraud Detection" [ref=f9e256] [cursor=pointer]:
+                - /url: /marketplace/b/786e312c-bcec-47ec-b473-9d435a25f3ab?ref_=mp_nav_category_786e312c-bcec-47ec-b473-9d435a25f3ab
+              - link "Traffic Shaping" [ref=f9e258] [cursor=pointer]:
+                - /url: /marketplace/b/c6a45ad7-e53b-4940-a627-7ff2476afa83?ref_=mp_nav_category_c6a45ad7-e53b-4940-a627-7ff2476afa83
+            - generic [ref=f9e260]:
+              - link "AI Agents & Tools" [ref=f9e262] [cursor=pointer]:
+                - /url: /marketplace/b/f1d47436-8a98-40db-b687-696723ec32cb?ref_=mp_nav_category_f1d47436-8a98-40db-b687-696723ec32cb
+              - link "AI Security" [ref=f9e264] [cursor=pointer]:
+                - /url: /marketplace/b/ffc1065b-06a0-4357-a9bf-0fa1dd6037da?ref_=mp_nav_category_ffc1065b-06a0-4357-a9bf-0fa1dd6037da
+              - link "Content Creation" [ref=f9e266] [cursor=pointer]:
+                - /url: /marketplace/b/6de021ae-715a-47ac-938f-3a68b2b60440?ref_=mp_nav_category_6de021ae-715a-47ac-938f-3a68b2b60440
+              - link "Customer Experience Personalization" [ref=f9e268] [cursor=pointer]:
+                - /url: /marketplace/b/f198dbb9-6a98-46a8-9407-b6e6c6c49654?ref_=mp_nav_category_f198dbb9-6a98-46a8-9407-b6e6c6c49654
+              - link "Customer Support" [ref=f9e270] [cursor=pointer]:
+                - /url: /marketplace/b/c463554d-2722-41ce-8007-ff3b0602f61d?ref_=mp_nav_category_c463554d-2722-41ce-8007-ff3b0602f61d
+              - link "Data Analysis" [ref=f9e272] [cursor=pointer]:
+                - /url: /marketplace/b/c36b97e6-3109-47de-9447-96a6adc7693c?ref_=mp_nav_category_c36b97e6-3109-47de-9447-96a6adc7693c
+              - link "Finance & Accounting" [ref=f9e274] [cursor=pointer]:
+                - /url: /marketplace/b/d0c382f0-7183-4a48-99dd-b18d2507e18d?ref_=mp_nav_category_d0c382f0-7183-4a48-99dd-b18d2507e18d
+              - link "IT Support" [ref=f9e276] [cursor=pointer]:
+                - /url: /marketplace/b/e6b1e3ef-e342-4e52-a32f-8f6dd9480250?ref_=mp_nav_category_e6b1e3ef-e342-4e52-a32f-8f6dd9480250
+              - link "Legal & Compliance" [ref=f9e278] [cursor=pointer]:
+                - /url: /marketplace/b/1a2b613d-2134-4de2-a125-457dda4f8685?ref_=mp_nav_category_1a2b613d-2134-4de2-a125-457dda4f8685
+              - link "Observability" [ref=f9e280] [cursor=pointer]:
+                - /url: /marketplace/b/159cdd0c-6579-4122-942d-bd8b3e36fc28?ref_=mp_nav_category_159cdd0c-6579-4122-942d-bd8b3e36fc28
+              - link "Procurement & Supply Chain" [ref=f9e282] [cursor=pointer]:
+                - /url: /marketplace/b/f75229ff-f982-4c2a-b9b2-7f6f25d35ef9?ref_=mp_nav_category_f75229ff-f982-4c2a-b9b2-7f6f25d35ef9
+              - link "Quality Assurance" [ref=f9e284] [cursor=pointer]:
+                - /url: /marketplace/b/9a402484-91b4-4bd6-b5d8-ff7a976c0346?ref_=mp_nav_category_9a402484-91b4-4bd6-b5d8-ff7a976c0346
+              - link "Research" [ref=f9e286] [cursor=pointer]:
+                - /url: /marketplace/b/329680af-0f17-469c-b860-24f57ba62dca?ref_=mp_nav_category_329680af-0f17-469c-b860-24f57ba62dca
+              - link "Sales & Marketing" [ref=f9e288] [cursor=pointer]:
+                - /url: /marketplace/b/33e3f1d7-f582-4eba-9cf3-121ee144906b?ref_=mp_nav_category_33e3f1d7-f582-4eba-9cf3-121ee144906b
+              - link "Scheduling & Coordination" [ref=f9e290] [cursor=pointer]:
+                - /url: /marketplace/b/80ae5f8e-522e-418e-a0cb-7b4c341b3c8a?ref_=mp_nav_category_80ae5f8e-522e-418e-a0cb-7b4c341b3c8a
+              - link "Software Development" [ref=f9e292] [cursor=pointer]:
+                - /url: /marketplace/b/1f52b936-71a3-4862-ab4d-1d76efe2d9cc?ref_=mp_nav_category_1f52b936-71a3-4862-ab4d-1d76efe2d9cc
+            - generic [ref=f9e294]:
+              - link "Business Applications" [ref=f9e296] [cursor=pointer]:
+                - /url: /marketplace/b/8449bda0-8265-4fca-8910-497b806742fa?ref_=mp_nav_category_8449bda0-8265-4fca-8910-497b806742fa
+              - link "Blockchain" [ref=f9e298] [cursor=pointer]:
+                - /url: /marketplace/b/59267e20-f6c4-491f-a538-43dd5dbce960?ref_=mp_nav_category_59267e20-f6c4-491f-a538-43dd5dbce960
+              - link "Collaboration & Productivity" [ref=f9e300] [cursor=pointer]:
+                - /url: /marketplace/b/1885b4a4-02a4-46d1-93d1-d0dcebe41208?ref_=mp_nav_category_1885b4a4-02a4-46d1-93d1-d0dcebe41208
+              - link "Contact Center" [ref=f9e302] [cursor=pointer]:
+                - /url: /marketplace/b/fb1e0f1d-af11-4322-ad2c-3c2c6a2ca537?ref_=mp_nav_category_fb1e0f1d-af11-4322-ad2c-3c2c6a2ca537
+              - link "Content Management" [ref=f9e304] [cursor=pointer]:
+                - /url: /marketplace/b/4625c97a-64f3-40af-92c6-2835e2f7542a?ref_=mp_nav_category_4625c97a-64f3-40af-92c6-2835e2f7542a
+              - link "CRM" [ref=f9e306] [cursor=pointer]:
+                - /url: /marketplace/b/98bce01b-8e07-4a83-8e4e-711ce14f2e88?ref_=mp_nav_category_98bce01b-8e07-4a83-8e4e-711ce14f2e88
+              - link "eCommerce" [ref=f9e308] [cursor=pointer]:
+                - /url: /marketplace/b/2a29b1bc-488a-4b36-a1c0-f90380d91692?ref_=mp_nav_category_2a29b1bc-488a-4b36-a1c0-f90380d91692
+              - link "eLearning" [ref=f9e310] [cursor=pointer]:
+                - /url: /marketplace/b/b61b468c-7a91-4919-a9b1-45fcc7e0a682?ref_=mp_nav_category_b61b468c-7a91-4919-a9b1-45fcc7e0a682
+              - link "Human Resources" [ref=f9e312] [cursor=pointer]:
+                - /url: /marketplace/b/0bdbbf42-5d7b-4ac7-8041-849983ffeaad?ref_=mp_nav_category_0bdbbf42-5d7b-4ac7-8041-849983ffeaad
+              - link "IT Business Management" [ref=f9e314] [cursor=pointer]:
+                - /url: /marketplace/b/44bf32d0-edc0-4357-b679-c608ac1227f9?ref_=mp_nav_category_44bf32d0-edc0-4357-b679-c608ac1227f9
+              - link "Project Management" [ref=f9e316] [cursor=pointer]:
+                - /url: /marketplace/b/e86dc38c-d34a-4e7f-8ef3-add8bb2bfb53?ref_=mp_nav_category_e86dc38c-d34a-4e7f-8ef3-add8bb2bfb53
+            - generic [ref=f9e318]:
+              - link "Cloud Operations" [ref=f9e320] [cursor=pointer]:
+                - /url: /marketplace/b/b619e7f9-0d0e-48a7-95d6-52245342af07?ref_=mp_nav_category_b619e7f9-0d0e-48a7-95d6-52245342af07
+              - link "Cloud Financial Management" [ref=f9e322] [cursor=pointer]:
+                - /url: /marketplace/b/5cb080c9-49ca-4ab6-bf1c-eac794bd9e92?ref_=mp_nav_category_5cb080c9-49ca-4ab6-bf1c-eac794bd9e92
+              - link "Cloud Governance" [ref=f9e324] [cursor=pointer]:
+                - /url: /marketplace/b/8e344344-82e7-4e05-b3a7-a627dbe3dfd8?ref_=mp_nav_category_8e344344-82e7-4e05-b3a7-a627dbe3dfd8
+            - generic [ref=f9e326]:
+              - link "Data Products" [ref=f9e328] [cursor=pointer]:
+                - /url: /marketplace/b/d5a43d97-558f-4be7-8543-cce265fe6d9d?ref_=mp_nav_category_d5a43d97-558f-4be7-8543-cce265fe6d9d
+              - link "Automotive Data" [ref=f9e330] [cursor=pointer]:
+                - /url: /marketplace/b/9a4d3c5f-470d-4f3c-bcce-de612001b652?ref_=mp_nav_category_9a4d3c5f-470d-4f3c-bcce-de612001b652
+              - link "Environmental Data" [ref=f9e332] [cursor=pointer]:
+                - /url: /marketplace/b/ffb6cf06-608c-4b14-a5a9-756f1ccd5725?ref_=mp_nav_category_ffb6cf06-608c-4b14-a5a9-756f1ccd5725
+              - link "Financial Services Data" [ref=f9e334] [cursor=pointer]:
+                - /url: /marketplace/b/87374d8c-7acc-49b2-bc45-1a6cb252a539?ref_=mp_nav_category_87374d8c-7acc-49b2-bc45-1a6cb252a539
+              - link "Gaming Data" [ref=f9e336] [cursor=pointer]:
+                - /url: /marketplace/b/41611951-f229-4dae-8e0d-5bb12ad28b5b?ref_=mp_nav_category_41611951-f229-4dae-8e0d-5bb12ad28b5b
+              - link "Healthcare & Life Sciences Data" [ref=f9e338] [cursor=pointer]:
+                - /url: /marketplace/b/ec21bae5-404b-4bac-825c-f7b0a2c713c4?ref_=mp_nav_category_ec21bae5-404b-4bac-825c-f7b0a2c713c4
+              - link "Manufacturing Data" [ref=f9e340] [cursor=pointer]:
+                - /url: /marketplace/b/309c57a4-8fb2-404f-90dc-d4067048d7a2?ref_=mp_nav_category_309c57a4-8fb2-404f-90dc-d4067048d7a2
+              - link "Media & Entertainment Data" [ref=f9e342] [cursor=pointer]:
+                - /url: /marketplace/b/f71bc2f6-934a-4850-9241-30b113c75615?ref_=mp_nav_category_f71bc2f6-934a-4850-9241-30b113c75615
+              - link "Public Sector Data" [ref=f9e344] [cursor=pointer]:
+                - /url: /marketplace/b/191dc787-401d-4f42-826f-ac99f06a4ac8?ref_=mp_nav_category_191dc787-401d-4f42-826f-ac99f06a4ac8
+              - link "Resources Data" [ref=f9e346] [cursor=pointer]:
+                - /url: /marketplace/b/c64de7d5-83da-4b90-989a-9c99d2f5304c?ref_=mp_nav_category_c64de7d5-83da-4b90-989a-9c99d2f5304c
+              - link "Retail, Location & Marketing Data" [ref=f9e348] [cursor=pointer]:
+                - /url: /marketplace/b/2d1c8868-2642-4741-af5d-9ced77da7024?ref_=mp_nav_category_2d1c8868-2642-4741-af5d-9ced77da7024
+              - link "Telecommunications Data" [ref=f9e350] [cursor=pointer]:
+                - /url: /marketplace/b/7c5cc6e7-7142-4cd2-9b50-805731dcbdab?ref_=mp_nav_category_7c5cc6e7-7142-4cd2-9b50-805731dcbdab
+            - generic [ref=f9e352]:
+              - link "DevOps" [ref=f9e354] [cursor=pointer]:
+                - /url: /marketplace/b/2560df6f-b99a-4899-8421-07dbaa1aa9d2?ref_=mp_nav_category_2560df6f-b99a-4899-8421-07dbaa1aa9d2
+              - link "Agile Lifecycle Management" [ref=f9e356] [cursor=pointer]:
+                - /url: /marketplace/b/a2286988-a876-4c55-b346-52a7a67ef18f?ref_=mp_nav_category_a2286988-a876-4c55-b346-52a7a67ef18f
+              - link "Application Development" [ref=f9e358] [cursor=pointer]:
+                - /url: /marketplace/b/3c015f8c-b83c-4b7d-a544-29e87950c267?ref_=mp_nav_category_3c015f8c-b83c-4b7d-a544-29e87950c267
+              - link "Application Servers" [ref=f9e360] [cursor=pointer]:
+                - /url: /marketplace/b/d5921967-1aed-46b5-a08e-e3d6babee4ae?ref_=mp_nav_category_d5921967-1aed-46b5-a08e-e3d6babee4ae
+              - link "Application Stacks" [ref=f9e362] [cursor=pointer]:
+                - /url: /marketplace/b/ac135c44-ad53-4780-bf2b-e33925affa50?ref_=mp_nav_category_ac135c44-ad53-4780-bf2b-e33925affa50
+              - link "Continuous Integration and Continuous Delivery" [ref=f9e364] [cursor=pointer]:
+                - /url: /marketplace/b/e13d1819-2dc9-4b5d-a1e7-014cc10f7984?ref_=mp_nav_category_e13d1819-2dc9-4b5d-a1e7-014cc10f7984
+              - link "Infrastructure as Code" [ref=f9e366] [cursor=pointer]:
+                - /url: /marketplace/b/f3a4f5ce-3983-4611-ac6e-5c468e84a025?ref_=mp_nav_category_f3a4f5ce-3983-4611-ac6e-5c468e84a025
+              - link "Issue & Bug Tracking" [ref=f9e368] [cursor=pointer]:
+                - /url: /marketplace/b/67508d7c-a1de-4cdc-94c7-b4c0a1545928?ref_=mp_nav_category_67508d7c-a1de-4cdc-94c7-b4c0a1545928
+              - link "Log Analysis" [ref=f9e370] [cursor=pointer]:
+                - /url: /marketplace/b/68b775e3-c2c6-4a1c-95db-d74e36efe2b9?ref_=mp_nav_category_68b775e3-c2c6-4a1c-95db-d74e36efe2b9
+              - link "Monitoring" [ref=f9e372] [cursor=pointer]:
+                - /url: /marketplace/b/45c68cc2-ccd6-426b-94bd-92a791004dc2?ref_=mp_nav_category_45c68cc2-ccd6-426b-94bd-92a791004dc2
+              - link "Source Control" [ref=f9e374] [cursor=pointer]:
+                - /url: /marketplace/b/9fd3f24d-335a-40e2-b366-39ca52ae22b1?ref_=mp_nav_category_9fd3f24d-335a-40e2-b366-39ca52ae22b1
+              - link "Testing" [ref=f9e376] [cursor=pointer]:
+                - /url: /marketplace/b/b1cf3403-729a-4df1-908d-51105b3574a3?ref_=mp_nav_category_b1cf3403-729a-4df1-908d-51105b3574a3
+            - generic [ref=f9e378]:
+              - link "Industries" [ref=f9e380] [cursor=pointer]:
+                - /url: /marketplace/b/48bf064f-9812-41a8-95c2-4078962a8314?ref_=mp_nav_category_48bf064f-9812-41a8-95c2-4078962a8314
+              - link "Automotive" [ref=f9e382] [cursor=pointer]:
+                - /url: /marketplace/b/a6d3777c-a5d7-4ae6-abcf-0b7bafe112fe?ref_=mp_nav_category_a6d3777c-a5d7-4ae6-abcf-0b7bafe112fe
+              - link "Education & Research" [ref=f9e384] [cursor=pointer]:
+                - /url: /marketplace/b/e1e8f19d-319e-40f1-9ae3-fdfd3ecae002?ref_=mp_nav_category_e1e8f19d-319e-40f1-9ae3-fdfd3ecae002
+              - link "Energy" [ref=f9e386] [cursor=pointer]:
+                - /url: /marketplace/b/51b09426-e8bc-4140-9fa5-16a388181e81?ref_=mp_nav_category_51b09426-e8bc-4140-9fa5-16a388181e81
+              - link "Financial Services" [ref=f9e388] [cursor=pointer]:
+                - /url: /marketplace/b/0831c108-5642-4ce7-8df4-026738902f8d?ref_=mp_nav_category_0831c108-5642-4ce7-8df4-026738902f8d
+              - link "Healthcare & Life Sciences" [ref=f9e390] [cursor=pointer]:
+                - /url: /marketplace/b/9068362c-23da-4a02-b090-51ae4b4ca8b2?ref_=mp_nav_category_9068362c-23da-4a02-b090-51ae4b4ca8b2
+              - link "Industrial" [ref=f9e392] [cursor=pointer]:
+                - /url: /marketplace/b/1a0a6c20-35fb-4006-a67c-d9bdde3de86f?ref_=mp_nav_category_1a0a6c20-35fb-4006-a67c-d9bdde3de86f
+              - link "Media & Entertainment" [ref=f9e394] [cursor=pointer]:
+                - /url: /marketplace/b/b581c077-705f-4614-86dc-69f725cbcf88?ref_=mp_nav_category_b581c077-705f-4614-86dc-69f725cbcf88
+            - generic [ref=f9e396]:
+              - link "Infrastructure Software" [ref=f9e398] [cursor=pointer]:
+                - /url: /marketplace/b/579164ab-a400-4924-9c9c-590e45580b7d?ref_=mp_nav_category_579164ab-a400-4924-9c9c-590e45580b7d
+              - link "Backup & Recovery" [ref=f9e400] [cursor=pointer]:
+                - /url: /marketplace/b/388e0eec-370f-4c12-9f92-1bb2193509d3?ref_=mp_nav_category_388e0eec-370f-4c12-9f92-1bb2193509d3
+              - link "Data Analytics" [ref=f9e402] [cursor=pointer]:
+                - /url: /marketplace/b/adb29c06-d13c-4cfa-a2c3-944475c7e1bd?ref_=mp_nav_category_adb29c06-d13c-4cfa-a2c3-944475c7e1bd
+              - link "High Performance Computing" [ref=f9e404] [cursor=pointer]:
+                - /url: /marketplace/b/27afd715-09cc-496c-82ea-1cd86222d8cb?ref_=mp_nav_category_27afd715-09cc-496c-82ea-1cd86222d8cb
+              - link "Migration" [ref=f9e406] [cursor=pointer]:
+                - /url: /marketplace/b/cb276aab-7d95-4eaf-a498-41b34b52ad63?ref_=mp_nav_category_cb276aab-7d95-4eaf-a498-41b34b52ad63
+              - link "Network Infrastructure" [ref=f9e408] [cursor=pointer]:
+                - /url: /marketplace/b/3141913d-a073-4452-8473-843f58081505?ref_=mp_nav_category_3141913d-a073-4452-8473-843f58081505
+              - link "Operating Systems" [ref=f9e410] [cursor=pointer]:
+                - /url: /marketplace/b/c3bc6a75-0c3a-46ce-8fdd-498b6fd88577?ref_=mp_nav_category_c3bc6a75-0c3a-46ce-8fdd-498b6fd88577
+              - link "Security" [ref=f9e412] [cursor=pointer]:
+                - /url: /marketplace/b/0625e4fd-88dd-4dd9-9e57-4a0461f97fb4?ref_=mp_nav_category_0625e4fd-88dd-4dd9-9e57-4a0461f97fb4
+              - link "Storage" [ref=f9e414] [cursor=pointer]:
+                - /url: /marketplace/b/c3ca69e4-f90c-4159-abc2-4c176dd2b802?ref_=mp_nav_category_c3ca69e4-f90c-4159-abc2-4c176dd2b802
+            - generic [ref=f9e416]:
+              - link "IoT" [ref=f9e418] [cursor=pointer]:
+                - /url: /marketplace/b/96c2cd16-fe69-4b18-99cc-e016c61e820c?ref_=mp_nav_category_96c2cd16-fe69-4b18-99cc-e016c61e820c
+              - link "Analytics" [ref=f9e420] [cursor=pointer]:
+                - /url: /marketplace/b/34244ca3-319a-4a46-b747-636fd0a3dc7a?ref_=mp_nav_category_34244ca3-319a-4a46-b747-636fd0a3dc7a
+              - link "Applications" [ref=f9e422] [cursor=pointer]:
+                - /url: /marketplace/b/e4cb435b-d605-4bb2-9f40-b47335f23bbe?ref_=mp_nav_category_e4cb435b-d605-4bb2-9f40-b47335f23bbe
+              - link "Device Connectivity" [ref=f9e424] [cursor=pointer]:
+                - /url: /marketplace/b/4010f3a3-3f65-4396-9e48-1e6dc1893079?ref_=mp_nav_category_4010f3a3-3f65-4396-9e48-1e6dc1893079
+              - link "Device Management" [ref=f9e426] [cursor=pointer]:
+                - /url: /marketplace/b/f0e40e54-4ae4-4ba3-8ab3-a41793be8b8c?ref_=mp_nav_category_f0e40e54-4ae4-4ba3-8ab3-a41793be8b8c
+              - link "Device Security" [ref=f9e428] [cursor=pointer]:
+                - /url: /marketplace/b/1c8040d7-fd09-424b-8ee8-3a733c77db7f?ref_=mp_nav_category_1c8040d7-fd09-424b-8ee8-3a733c77db7f
+              - link "Industrial IoT" [ref=f9e430] [cursor=pointer]:
+                - /url: /marketplace/b/e333bce9-cb63-46b3-a2d5-3cd592e951e3?ref_=mp_nav_category_e333bce9-cb63-46b3-a2d5-3cd592e951e3
+              - link "Smart Home & City" [ref=f9e432] [cursor=pointer]:
+                - /url: /marketplace/b/c7edb79f-3f18-4e4d-9798-690c9521eae2?ref_=mp_nav_category_c7edb79f-3f18-4e4d-9798-690c9521eae2
+            - generic [ref=f9e434]:
+              - link "Machine Learning" [ref=f9e436] [cursor=pointer]:
+                - /url: /marketplace/b/c3714653-8485-4e34-b35b-82c2203e81c1?ref_=mp_nav_category_c3714653-8485-4e34-b35b-82c2203e81c1
+              - link "Audio" [ref=f9e438] [cursor=pointer]:
+                - /url: /marketplace/b/cbac9ca0-b219-4ed3-aed3-94edca428e95?ref_=mp_nav_category_cbac9ca0-b219-4ed3-aed3-94edca428e95
+              - link "Computer Vision" [ref=f9e440] [cursor=pointer]:
+                - /url: /marketplace/b/e9008568-95af-4844-9f19-d88e7588b640?ref_=mp_nav_category_e9008568-95af-4844-9f19-d88e7588b640
+              - link "Data Labeling Services" [ref=f9e442] [cursor=pointer]:
+                - /url: /marketplace/b/83fb9ade-65b6-45bc-bd9d-0a3db0b6994c?ref_=mp_nav_category_83fb9ade-65b6-45bc-bd9d-0a3db0b6994c
+              - link "Generative AI" [ref=f9e444] [cursor=pointer]:
+                - /url: /marketplace/b/f18b0260-a963-4c5d-bd1b-eb3e896fb851?ref_=mp_nav_category_f18b0260-a963-4c5d-bd1b-eb3e896fb851
+              - link "Human Review Services" [ref=f9e446] [cursor=pointer]:
+                - /url: /marketplace/b/780dc385-682c-4273-95c6-ccb1e2ee1b8e?ref_=mp_nav_category_780dc385-682c-4273-95c6-ccb1e2ee1b8e
+              - link "Image" [ref=f9e448] [cursor=pointer]:
+                - /url: /marketplace/b/57d5198d-5f59-483b-b131-76344c13279f?ref_=mp_nav_category_57d5198d-5f59-483b-b131-76344c13279f
+              - link "Intelligent Automation" [ref=f9e450] [cursor=pointer]:
+                - /url: /marketplace/b/ac7101f1-7bf7-4568-8ff0-b7cb3fbfe8b7?ref_=mp_nav_category_ac7101f1-7bf7-4568-8ff0-b7cb3fbfe8b7
+              - link "ML Solutions" [ref=f9e452] [cursor=pointer]:
+                - /url: /marketplace/b/1498a805-6c11-461e-9424-d766aea336ca?ref_=mp_nav_category_1498a805-6c11-461e-9424-d766aea336ca
+              - link "Natural Language Processing" [ref=f9e454] [cursor=pointer]:
+                - /url: /marketplace/b/57003bb6-9ad2-4c4e-89df-018b56a5af17?ref_=mp_nav_category_57003bb6-9ad2-4c4e-89df-018b56a5af17
+              - link "Speech Recognition" [ref=f9e456] [cursor=pointer]:
+                - /url: /marketplace/b/331ebce0-5228-4699-b228-304faf650dbd?ref_=mp_nav_category_331ebce0-5228-4699-b228-304faf650dbd
+              - link "Structured" [ref=f9e458] [cursor=pointer]:
+                - /url: /marketplace/b/7019091a-4fc7-4b7c-81cf-23df8cfdb641?ref_=mp_nav_category_7019091a-4fc7-4b7c-81cf-23df8cfdb641
+              - link "Text" [ref=f9e460] [cursor=pointer]:
+                - /url: /marketplace/b/aae88549-7679-4532-b83b-eb6355092084?ref_=mp_nav_category_aae88549-7679-4532-b83b-eb6355092084
+              - link "Video" [ref=f9e462] [cursor=pointer]:
+                - /url: /marketplace/b/e6ec25f7-0536-4983-9e0f-0d1da1da9772?ref_=mp_nav_category_e6ec25f7-0536-4983-9e0f-0d1da1da9772
+            - generic [ref=f9e464]:
+              - link "Professional Services" [ref=f9e466] [cursor=pointer]:
+                - /url: /marketplace/b/ba3a2bf7-795d-4d9f-83fc-6166fa98780d?ref_=mp_nav_category_ba3a2bf7-795d-4d9f-83fc-6166fa98780d
+              - link "Assessments" [ref=f9e468] [cursor=pointer]:
+                - /url: /marketplace/b/6f17dccf-d4cc-4cc6-8c65-5395145d76f9?ref_=mp_nav_category_6f17dccf-d4cc-4cc6-8c65-5395145d76f9
+              - link "Implementation" [ref=f9e470] [cursor=pointer]:
+                - /url: /marketplace/b/30ff4395-296a-440a-b9d6-f5eddb16e347?ref_=mp_nav_category_30ff4395-296a-440a-b9d6-f5eddb16e347
+              - link "Managed Services" [ref=f9e472] [cursor=pointer]:
+                - /url: /marketplace/b/7a7aba4d-7766-4f38-abd8-603a95afe9f1?ref_=mp_nav_category_7a7aba4d-7766-4f38-abd8-603a95afe9f1
+              - link "Premium Support" [ref=f9e474] [cursor=pointer]:
+                - /url: /marketplace/b/89964c19-e8d0-4420-bb9b-ac5998f89dad?ref_=mp_nav_category_89964c19-e8d0-4420-bb9b-ac5998f89dad
+              - link "Training" [ref=f9e476] [cursor=pointer]:
+                - /url: /marketplace/b/fd9ea9c0-009a-407f-a174-8a963d17b20d?ref_=mp_nav_category_fd9ea9c0-009a-407f-a174-8a963d17b20d
+          - generic [ref=f9e479]:
+            - link "Resources" [ref=f9e481] [cursor=pointer]:
+              - /url: /marketplace/resources?trk=3f8af855-81b4-4de2-8863-34b9fb6ebc31&sc_channel=el&ref=mp_nav_resources
+            - link "All resources" [ref=f9e483] [cursor=pointer]:
+              - /url: /marketplace/resources?trk=3f8af855-81b4-4de2-8863-34b9fb6ebc31&sc_channel=el&ref=mp_nav_resources
+            - link "Developer tools & tutorials" [ref=f9e485] [cursor=pointer]:
+              - /url: /marketplace/build-learn?trk=93707a13-bde8-4d87-afb7-e639689b5cf6&sc_channel=el&ref=mp_nav_resources
+            - link "Blog" [ref=f9e487] [cursor=pointer]:
+              - /url: https://aws.amazon.com/blogs/awsmarketplace?trk=235fc186-34f3-4fb1-87d4-ab18f6eb0b49&sc_channel=el&ref=mp_nav_resources
+            - link "Events & webinars" [ref=f9e489] [cursor=pointer]:
+              - /url: /marketplace/resources/events?trk=70351e97-fa3a-4922-860a-cb91745b2841&sc_channel=el&ref=mp_nav_resources
+            - link "Analyst reports" [ref=f9e491] [cursor=pointer]:
+              - /url: /marketplace/resources?awsf.aws-marketplace-asset-type=asset-type%23analyst-report&trk=141e0c26-5709-4681-825c-a19b534fde50&sc_channel=el&ref=mp_nav_resources
+            - link "Customer success stories" [ref=f9e493] [cursor=pointer]:
+              - /url: /marketplace/solutions/awsmp-all-case-studies?trk=7a30260c-c1a6-4c43-be1f-49a0c5ad36e0&sc_channel=el&ref=mp_nav_resources
+            - link "Buyer guide" [ref=f9e495] [cursor=pointer]:
+              - /url: https://docs.aws.amazon.com/marketplace/latest/buyerguide/using-aws-marketplace-as-a-subscriber.html?trk=46f3042e-69d9-4fae-b581-4ffaf37d88f0&sc_channel=el&ref=mp_nav_resources
+            - link "Frequently asked questions" [ref=f9e497] [cursor=pointer]:
+              - /url: /marketplace/resources/faqs?trk=51d77956-5d8e-4c62-886a-6a73d3c336f9&sc_channel=el&ref=mp_nav_resources
+          - generic [ref=f9e500]:
+            - link "Sell in AWS Marketplace" [ref=f9e502] [cursor=pointer]:
+              - /url: https://aws.amazon.com/partners/marketplace/?ref_=footer_nav_sell_in_marketplace
+            - link "Management Portal" [ref=f9e504] [cursor=pointer]:
+              - /url: /marketplace/management/signin?ref_=footer_nav_management_portal
+            - link "Sign up as a Seller" [ref=f9e506] [cursor=pointer]:
+              - /url: /marketplace/management/register/?ref_=footer_nav_sign_up_as_a_seller
+            - link "Seller Guide" [ref=f9e508] [cursor=pointer]:
+              - /url: https://docs.aws.amazon.com/marketplace/latest/userguide/what-is-marketplace.html
+            - link "Partner Application" [ref=f9e510] [cursor=pointer]:
+              - /url: /marketplace/management/register/?ref_=footer_nav_partner_application
+            - link "Partner Success Stories" [ref=f9e512] [cursor=pointer]:
+              - /url: https://aws.amazon.com/solutions/case-studies?ref_=footer_nav_partner_success_stories
+          - generic [ref=f9e515]:
+            - link "About" [ref=f9e517] [cursor=pointer]:
+              - /url: /marketplace/features/what-is-aws-marketplace?trk=86dd86c6-7989-4e45-8c92-3fe2ebce2cc7&sc_channel=el&ref=mp_nav_about
+            - link "What is AWS Marketplace?" [ref=f9e519] [cursor=pointer]:
+              - /url: /marketplace/features/what-is-aws-marketplace?trk=86dd86c6-7989-4e45-8c92-3fe2ebce2cc7&sc_channel=el&ref=mp_nav_about
+            - link "Why AWS Marketplace?" [ref=f9e521] [cursor=pointer]:
+              - /url: /marketplace/features?trk=471f1bc8-709f-412b-a127-aff6ee44c802&sc_channel=el&ref=mp_nav_about
+            - link "Get started in AWS Marketplace" [ref=f9e523] [cursor=pointer]:
+              - /url: /marketplace/getting-started?trk=213c78f3-b3a9-49be-84ed-202d5ae55517&sc_channel=el&ref=mp_nav_about
+            - link "Procurement options" [ref=f9e525] [cursor=pointer]:
+              - /url: /marketplace/features/procurement?trk=d1c51987-4c21-453a-979b-d65a3e130bd1&sc_channel=el&ref=mp_nav_about
+            - link "Cost management tools" [ref=f9e527] [cursor=pointer]:
+              - /url: /marketplace/features/cost-management?trk=8c02be02-78c0-4d5f-9c1d-908fe291b371&sc_channel=el&ref=mp_nav_about
+            - link "Governance & control features" [ref=f9e529] [cursor=pointer]:
+              - /url: /marketplace/features/governance?trk=5bf41da5-ff7e-48a1-9650-2eb1cb29edf0&sc_channel=el&ref=mp_nav_about
+            - link "Free trials" [ref=f9e531] [cursor=pointer]:
+              - /url: /marketplace/features/free-trials?trk=0b6e3667-3ef1-43e4-bb34-56078c18fde9&sc_channel=el&ref=mp_nav_about
+            - link "Sell in AWS Marketplace" [ref=f9e533] [cursor=pointer]:
+              - /url: https://aws.amazon.com/partners/marketplace/?trk=40ddbaee-2c6c-422a-a488-bd7496fe5458&sc_channel=el&ref=mp_nav_about
+          - generic [ref=f9e536]:
+            - link "Featured Categories" [ref=f9e538] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace
+            - link "SaaS Subscriptions" [ref=f9e540] [cursor=pointer]:
+              - /url: https://aws.amazon.com/marketplace/features/software-as-a-service-saas?ref_=footer_nav_category_saas
+            - link "Windows Server" [ref=f9e542] [cursor=pointer]:
+              - /url: https://aws.amazon.com/mp/windows
+          - generic [ref=f9e545]:
+            - link "Manage Your Account" [ref=f9e547] [cursor=pointer]:
+              - /url: /marketplace/account-management?ref_=footer_nav_account_management
+            - link "Management Console" [ref=f9e549] [cursor=pointer]:
+              - /url: https://aws.amazon.com/console/
+            - link "Billing & Cost Management" [ref=f9e551] [cursor=pointer]:
+              - /url: https://console.aws.amazon.com/billing
+            - link "Subscribe to Updates" [ref=f9e553] [cursor=pointer]:
+              - /url: https://aws.amazon.com/preferences/email/unsubscribe
+            - link "Personal Information" [ref=f9e555] [cursor=pointer]:
+              - /url: https://console.aws.amazon.com/billing/home#/account
+            - link "Payment Method" [ref=f9e557] [cursor=pointer]:
+              - /url: https://console.aws.amazon.com/billing/home#/paymentmethods
+            - link "AWS Identity & Access Management" [ref=f9e559] [cursor=pointer]:
+              - /url: https://console.aws.amazon.com/iam/
+            - link "Security Credentials" [ref=f9e561] [cursor=pointer]:
+              - /url: https://console.aws.amazon.com/iam/home#security_credential
+            - link "Request Service Limit Increases" [ref=f9e563] [cursor=pointer]:
+              - /url: https://console.aws.amazon.com/support/home#/case/create?issueType=service-limit-increase
+            - link "Contact Us" [ref=f9e565] [cursor=pointer]:
+              - /url: https://console.aws.amazon.com/support/home#/case/create?issueType=customer-service&serviceCode=amazon-marketplace
+        - generic [ref=f9e567]:
+          - generic [ref=f9e568]: AWS Marketplace is hiring!
+          - generic [ref=f9e571]:
+            - text: Amazon Web Services (AWS) is a dynamic, growing business unit within Amazon.com. We are currently hiring Software Development Engineers, Product Managers, Account Managers, Solutions Architects, Support Engineers, System Engineers, Designers and more. Visit our
+            - link "Careers page" [ref=f9e572] [cursor=pointer]:
+              - /url: https://www.amazon.jobs/search?base_query=AWS+Marketplace&business_category%5B%5D=amazon-web-services
+            - text: to learn more.
+          - generic [ref=f9e573]: Amazon Web Services is an Equal Opportunity Employer.
+      - generic [ref=f9e576]:
+        - generic [ref=f9e577]:
+          - link "AWS Terms" [ref=f9e579] [cursor=pointer]:
+            - /url: https://aws.amazon.com/terms/
+          - link "Privacy Policy" [ref=f9e583] [cursor=pointer]:
+            - /url: https://aws.amazon.com/privacy/
+          - button "Cookie Consent" [ref=f9e587] [cursor=pointer]
+          - button "Your Privacy Choices" [ref=f9e591] [cursor=pointer]
+        - generic [ref=f9e592]: ©2012-2026, Amazon Web Services, Inc. or its affiliates. All rights reserved.
+  - generic [ref=f9e593]: Loading...

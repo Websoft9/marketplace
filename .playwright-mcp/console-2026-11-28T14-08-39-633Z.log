@@ -1,0 +1,35 @@
+[    1679ms] [INFO] Slow network is detected. See https://www.chromestatus.com/feature/5636954674692096 for more details. Fallback font will be used while loading: https://d3sts0r8miqkf0.cloudfront.net/asset/font/AmazonEmber_Rg.ttf @ https://aws.amazon.com/marketplace/search/results?searchTerms=nextcloud&FULFILLMENT_OPTION_TYPE=AMAZON_MACHINE_IMAGE:1
+[    2834ms] [LOG] Importing package: @amzn/awsc-aws-marketplace-widget-search-standalone-module@1 @ https://d3sts0r8miqkf0.cloudfront.net/asset/js/6f056cf3d51f2066c9c86b1489ea862ad1d41fce.gz.js:2
+[    3255ms] [LOG] Error: failed to parse meta tag awsc-session-data
+    at I (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:847)
+    at w.parseSessionDataMetaTag (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:8267)
+    at new w (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:7444)
+    at w.getInstance (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:7562)
+    at Ci.getInstance [as sessionProvider] (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:10705)
+    at https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:18748
+    at vr (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:18565)
+    at Ci.getAccountId (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:18736)
+    at Sc (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:19081)
+    at cE (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:23275) @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1
+[    3256ms] [WARNING] Unable to parse the data using legacy methods @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1
+[    3256ms] [ERROR] Couldn't determine console domain and dual-stack values. @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1
+[    3381ms] [ERROR] [InvalidDiscoveredModule Error] Module "page-context-provider" was not found by any resolver strategy. {code: InvalidDiscoveredModule, moduleId: page-context-provider} @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328
+[    3381ms] [WARNING] dualstackUtils getSessionData failed, falling back to hostname check Error: Error while delivering message. Module "page-context-provider" was not found by any resolver strategy.
+    at onError (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:160671)
+    at https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:156564
+    at Array.forEach (<anonymous>)
+    at n (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:156526)
+    at https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:157199 @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:5
+[    3479ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://api.prod.tools.shortbread.aws.dev/:1
+[    3547ms] [ERROR] Access to script at 'https://d0.m.awsstatic.com/awsm-acslibs/1.0.3/bundle/slim/wsdk.js' from origin 'https://aws.amazon.com' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ https://aws.amazon.com/marketplace/search/results?FULFILLMENT_OPTION_TYPE=AMAZON_MACHINE_IMAGE&searchTerms=nextcloud:1
+[    3547ms] [ERROR] Failed to load resource: net::ERR_FAILED @ https://d0.m.awsstatic.com/awsm-acslibs/1.0.3/bundle/slim/wsdk.js:1
+[    3548ms] [ERROR] WebSDK failed to load TypeError: Failed to fetch dynamically imported module: https://d0.m.awsstatic.com/awsm-acslibs/1.0.3/bundle/slim/wsdk.js @ https://prod-us-east-1.cdn.chrome.marketplace.aws.dev/assets/5d369459-9fe5-4ca8-a8c8-faddafe536c4/client/websdk-loader.js:1
+[    4262ms] [ERROR] Failed to load resource: the server responded with a status of 404 () @ https://aws.amazon.com/marketplace/api/projects:1
+[    6577ms] [LOG] Req duration: 0.673s
+TTFT: 0.640s
+OTPS: 340.56
+Output token count: 11 @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/module-b4qEJ700.js:4
+[    6619ms] [LOG] Req duration: 0.712s
+TTFT: 0.711s
+OTPS: 909.09
+Output token count: 1 @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/module-b4qEJ700.js:4

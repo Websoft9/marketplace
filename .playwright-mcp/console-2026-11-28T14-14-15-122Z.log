@@ -1,0 +1,45 @@
+[    3982ms] [LOG] Importing package: @amzn/awsc-aws-marketplace-widget-search-standalone-module@1 @ https://d3sts0r8miqkf0.cloudfront.net/asset/js/6f056cf3d51f2066c9c86b1489ea862ad1d41fce.gz.js:2
+[    4212ms] [LOG] Error: failed to parse meta tag awsc-session-data
+    at I (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:847)
+    at w.parseSessionDataMetaTag (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:8267)
+    at new w (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:7444)
+    at w.getInstance (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:7562)
+    at Ci.getInstance [as sessionProvider] (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1:10705)
+    at https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:18748
+    at vr (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:18565)
+    at Ci.getAccountId (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:18736)
+    at Sc (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:19081)
+    at cE (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:2:23275) @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1
+[    4213ms] [WARNING] Unable to parse the data using legacy methods @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1
+[    4213ms] [ERROR] Couldn't determine console domain and dual-stack values. @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-pCIN8kEd.js:1
+[    4334ms] [ERROR] [InvalidDiscoveredModule Error] Module "page-context-provider" was not found by any resolver strategy. {code: InvalidDiscoveredModule, moduleId: page-context-provider} @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328
+[    4334ms] [WARNING] dualstackUtils getSessionData failed, falling back to hostname check Error: Error while delivering message. Module "page-context-provider" was not found by any resolver strategy.
+    at onError (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:160671)
+    at https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:156564
+    at Array.forEach (<anonymous>)
+    at n (https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:156526)
+    at https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/index-Caq9bDUz.js:328:157199 @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/circle-index-BsLaoP88.js:5
+[    4950ms] [ERROR] Failed to load resource: the server responded with a status of 403 () @ https://api.prod.tools.shortbread.aws.dev/:1
+[    5186ms] [ERROR] Access to script at 'https://d0.m.awsstatic.com/awsm-acslibs/1.0.3/bundle/slim/wsdk.js' from origin 'https://aws.amazon.com' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource. @ https://aws.amazon.com/marketplace/search/results?FULFILLMENT_OPTION_TYPE=AMAZON_MACHINE_IMAGE&searchTerms=jenkins:1
+[    5186ms] [ERROR] Failed to load resource: net::ERR_FAILED @ https://d0.m.awsstatic.com/awsm-acslibs/1.0.3/bundle/slim/wsdk.js:1
+[    5186ms] [ERROR] WebSDK failed to load TypeError: Failed to fetch dynamically imported module: https://d0.m.awsstatic.com/awsm-acslibs/1.0.3/bundle/slim/wsdk.js @ https://prod-us-east-1.cdn.chrome.marketplace.aws.dev/assets/5d369459-9fe5-4ca8-a8c8-faddafe536c4/client/websdk-loader.js:1
+[    6219ms] [ERROR] Failed to load resource: the server responded with a status of 404 () @ https://aws.amazon.com/marketplace/api/projects:1
+[    6464ms] [ERROR] [TangerineBox] Telemetry configuration is missing. Error: Error: Session data meta tag not found @ https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2
+[    6465ms] [ERROR] [TangerineBox] Telemetry configuration is missing. Error: Error: Session data meta tag not found @ https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2
+[    6467ms] [LOG] Error: failed to parse meta tag awsc-session-data
+    at x (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2:20414)
+    at F.parseSessionDataMetaTag (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2:21726)
+    at new F (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2:21189)
+    at F.getInstance (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2:21307)
+    at j.getInstance (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2:23908)
+    at Ce (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2:28828)
+    at Hs.setupLocals (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:4:84470)
+    at new Hs (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:4:78460)
+    at qs.createNewNamespace (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:4:103269)
+    at qs.applyAsyncFunction (https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:4:104353) @ https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2
+[    6468ms] [WARNING] Unable to parse the data using legacy methods @ https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2
+[    6468ms] [ERROR] Couldn't determine console domain and dual-stack values. @ https://a.b.cdn.console.awsstatic.com/a/v1/CEQ753HGI4VIEBGCDVTGJAUVQGBTUEBLQAPUZKXOPUCG73VLELWQ/4f9d21011c2f449797c97ad39e28d981db54e8abc2d447ce9b3129dbc8be99c4.js:2
+[   10758ms] [LOG] Req duration: 3.294s
+TTFT: 3.293s
+OTPS: 909.09
+Output token count: 1 @ https://a.b.cdn.console.awsstatic.com/a/v1/I6NULKNAEJT65GG6BNTTKKUCZJMSBQ5ITXZHINL34HQGM7PADW6A/module-b4qEJ700.js:4

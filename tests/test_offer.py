@@ -76,6 +76,99 @@ class OfferTests(unittest.TestCase):
             "--vendor", str(self.vendor_path),
         ]
 
+    def test_vendor_default_and_explicit_selection_match(self):
+        default = self.render()
+        explicit = offer.render(self.item, "20.0", self.vendor_path, vendor_id="websoft9")
+        self.assertEqual(default, explicit)
+        self.assertEqual(default["vendorId"], "websoft9")
+
+    def test_vendor_profiles_do_not_inherit(self):
+        self.vendor_data["vendors"][1] = {"id": "vmlab", "name": "VMLAB INC."}
+        self.write()
+        selected, profile = offer.select_vendor(self.vendor_data, "vmlab")
+        self.assertEqual(selected, "vmlab")
+        self.assertEqual(profile, {"id": "vmlab", "name": "VMLAB INC."})
+        with self.assertRaisesRegex(ValueError, "vendor.aboutVendor"):
+            offer.render(self.item, "20.0", self.vendor_path, vendor_id="vmlab")
+
+    def test_unknown_vendor_fails_without_fallback(self):
+        with self.assertRaisesRegex(ValueError, "unknown vendor id"):
+            offer.render(self.item, "20.0", self.vendor_path, vendor_id="unknown")
+
+    def test_vendor_catalog_rejects_invalid_structure(self):
+        cases = [
+            {"schemaVersion": 1, "vendor": "Websoft9"},
+            {"schemaVersion": 2, "defaultVendorId": "missing", "vendors": [{"id": "vmlab", "name": "VMLAB INC."}]},
+            {"schemaVersion": 2, "defaultVendorId": "vmlab", "vendors": []},
+            {"schemaVersion": 2, "defaultVendorId": "vmlab", "vendors": [{"id": "vmlab", "name": ""}]},
+            {"schemaVersion": 2, "defaultVendorId": "vmlab", "vendors": [{"id": "vmlab", "name": "VMLAB INC.", "highlights": []}]},
+            {"schemaVersion": 2, "defaultVendorId": "vmlab", "vendors": [{"id": "vmlab", "name": "VMLAB INC."}, {"id": "vmlab", "name": "Duplicate"}]},
+            {"schemaVersion": 2, "defaultVendorId": "vmlab", "vendors": [{"name": "Missing id"}]},
+            {"schemaVersion": 2, "defaultVendorId": "vmlab", "vendors": [{"id": " vmlab ", "name": "Whitespace id"}]},
+            {"schemaVersion": 2, "defaultVendorId": "vmlab", "vendors": {"vmlab": {"name": "Old keyed structure"}}},
+        ]
+        for document in cases:
+            with self.subTest(document=document), self.assertRaises(ValueError):
+                offer.validate_vendor_catalog(document)
+
+    def test_vendor_template_binding_prevents_cross_seller_copy(self):
+        profile = copy.deepcopy(self.vendor_data["vendors"][0])
+        profile["id"] = "other"
+        self.vendor_data["vendors"].append(profile)
+        self.write()
+        with self.assertRaisesRegex(ValueError, "template.vendorId does not match"):
+            offer.render(self.item, "20.0", self.vendor_path, vendor_id="other")
+
+    def test_unselected_vendor_does_not_change_source_hash(self):
+        before = self.render()["sourceHash"]
+        self.vendor_data["vendors"][1]["aboutVendor"] = "Independent seller."
+        self.write()
+        self.assertEqual(self.render()["sourceHash"], before)
+
+    def test_render_uses_selected_profile_with_matching_template(self):
+        profile = copy.deepcopy(self.vendor_data["vendors"][0])
+        profile["id"] = "other"
+        profile["highlights"] = ["Independent seller highlight", "Seller operations", "Seller support"]
+        self.vendor_data["vendors"].append(profile)
+        self.write()
+        template = offer.read_json(offer.DATA / "templates" / "aws-ami.json")
+        template["vendorId"] = "other"
+        path = self.directory / "other-template.json"
+        path.write_text(json.dumps(template), encoding="utf-8")
+        value = offer.render(self.item, "20.0", self.vendor_path, path, vendor_id="other")
+        self.assertEqual(value["vendorId"], "other")
+        self.assertEqual(value["content"]["Highlights"], profile["highlights"])
+        self.assertNotEqual(value["sourceHash"], self.render()["sourceHash"])
+
+    def test_build_cli_selects_vendor_id(self):
+        result = separated_runner().invoke(
+            cli, self.args("build") + ["--cloud", "aws", "--vendor-id", "websoft9", "--output", "-"]
+        )
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(json.loads(result.stdout)["vendorId"], "websoft9")
+        result = self.runner.invoke(
+            cli, self.args("build") + ["--cloud", "aws", "--vendor-id", "vmlab", "--output", "-"]
+        )
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertIn("template.vendorId does not match", result.output)
+
+    def test_vmlab_profile_is_complete_but_requires_review(self):
+        template = offer.read_json(offer.DATA / "templates" / "aws-ami.json")
+        template["vendorId"] = "vmlab"
+        template["longDescriptionSections"] = [{"heading": "Seller", "text": "{vendor.name}: {vendor.aboutVendor}"}]
+        path = self.directory / "vmlab-template.json"
+        path.write_text(json.dumps(template), encoding="utf-8")
+        value = offer.render(self.item, "20.0", self.vendor_path, path, vendor_id="vmlab")
+        self.assertEqual(value["vendorId"], "vmlab")
+        self.assertIn("VMLAB INC.", value["content"]["LongDescription"])
+        self.assertIn("vendor: vmlab copy requires review before publication", value["publishBlockers"])
+
+    def test_vendor_selection_is_independent_of_array_order(self):
+        expected = self.render()
+        self.vendor_data["vendors"].reverse()
+        self.write()
+        self.assertEqual(self.render(), expected)
+
     def test_example_is_consistent_draft_and_publish_check_fails(self):
         self.item["hasenterprise"] = True
         self.write()
@@ -1103,7 +1196,7 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(document["templateId"], "aws-ami-v1")
         self.assertEqual(document["target"]["entityType"], "AmiProduct@1.0")
         self.assertEqual(document["content"]["SearchKeywords"], self.item["keywords"])
-        self.assertEqual(document["content"]["Highlights"], self.vendor_data["highlights"])
+        self.assertEqual(document["content"]["Highlights"], self.vendor_data["vendors"][0]["highlights"])
         self.assertNotIn("Categories", document["content"])
         self.assertNotIn("LogoUrl", document["content"])
         self.assertNotIn("VideoUrls", document["content"])
@@ -1175,7 +1268,7 @@ class OfferTests(unittest.TestCase):
 
     def test_vendor_highlights_are_used_in_rendered_content(self):
         value = self.render()
-        self.assertEqual(value["content"]["Highlights"], self.vendor_data["highlights"])
+        self.assertEqual(value["content"]["Highlights"], self.vendor_data["vendors"][0]["highlights"])
 
     def test_template_supplies_search_keywords_and_learning_resources(self):
         self.item["additionalResources"] = []

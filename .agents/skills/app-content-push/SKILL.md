@@ -23,7 +23,7 @@ push pass.
 | Input | Required | Values |
 | --- | --- | --- |
 | `apps` | yes | Comma-separated ids such as `odoo,wordpress`, or `all` |
-| `fields` | no | Comma-separated fields to push: `trademark`, `overview`, `keywords`, `usecases`, `relatedApps`, `summary`, `hasenterprise`; default `overview,keywords,usecases,relatedApps,summary,hasenterprise`. Pass `trademark` explicitly to change the product name |
+| `fields` | no | Comma-separated fields to push: `trademark`, `overview`, `keywords`, `usecases`, `relatedApps`, `summary`, `hasenterprise`, `industry`; default `overview,keywords,usecases,relatedApps,summary,hasenterprise`. Pass `trademark` explicitly to change the product name; pass `industry` explicitly when that field was regenerated |
 | `publish` | no | `ask` shows the comparison and asks for a decision; `false`/`draft` pre-authorizes drafts only; `true`/`publish` pre-authorizes update and publish. Default `ask` |
 | `preview` | no | `true` stops after the comparison; default `false` |
 
@@ -40,6 +40,9 @@ When `fields` is omitted, push
   deliberate rename, so it requires an explicit `fields=trademark`.
 - `id` is only a Contentful lookup key and `offerCodes` is pull metadata; neither
   is pushed.
+- `industry` is not in the default scope. When it was regenerated, pass
+  `fields=industry`; its values are standard ids that the CLI resolves to
+  linked `delivery` entries.
 - Even inside the default set, the command writes only fields that are present,
   non-empty and different from Contentful. Empty values are skipped, and
   unchanged values are no-ops.
@@ -185,6 +188,9 @@ blindly repeat the write.
   human-curated list. The comparison shows `<link:...>` for unresolved links.
 - `hasenterprise` is a JSON Boolean. `false` is written as a real value;
   `--clear` is not needed.
+- `industry` is an array of standard ids from `config/industries.json`. The CLI
+  resolves each id to a linked `delivery` entry and fails if the target entry is
+  missing; it never creates a new industry. The dry-run comparison shows ids.
 - `--publish` cannot be combined with `--dry-run`.
 - Push writes only the selected fields for the selected applications. Other
   entries, locales, tags, references and unknown fields are preserved.

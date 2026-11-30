@@ -262,10 +262,11 @@ def push_command(
     """Push repository/catalog changes to Contentful drafts (and optionally publish).
 
     Only trademark, overview, keywords, usecases, relatedApps, summary,
-    hasenterprise and description are written; --fields can restrict the push.
-    relatedApps Trademarks are resolved to linked
-    product entries; non-store and duplicate names are dropped, and other linked
-    fields are not pushed. Empty values are skipped unless --clear is used.
+    hasenterprise, description and industry are written; --fields can restrict
+    the push. relatedApps Trademarks are resolved to linked product entries;
+    industry ids are resolved to linked delivery entries. Non-store and duplicate
+    related apps are dropped, and other linked fields are not pushed. Empty
+    values are skipped unless --clear is used.
     Writes use the entry's current version, so concurrent Contentful edits fail
     instead of being overwritten.
     """

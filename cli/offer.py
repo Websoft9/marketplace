@@ -189,6 +189,20 @@ def version_choices(options: list[str]) -> str:
     return ", ".join(values[:-1]) + f", or {values[-1]}"
 
 
+def version_values(app_id: str, version: str, version_options: list[str] | None, special_cases: dict) -> dict:
+    """Shared AWS/Azure display rules; version availability is not image evidence."""
+    options = [str(item).strip() for item in (version_options or [])]
+    options = list(dict.fromkeys(display_version(item) for item in options
+                                if item and item.casefold() != "latest" and is_community_version(item)))
+    multi = bool((special_cases.get(app_id) or {}).get("multiVersion")) and len(options) >= 2
+    displayed = display_version(version) if version else ""
+    choices = version_choices(options)
+    choice = f" {choices}" if multi else (f" {displayed}" if displayed else "")
+    selection = f" {'/'.join(options)} for selection" if multi else ""
+    return {"id": app_id, "version": displayed, "choice": choice, "selection": selection,
+            "multi": multi, "shortChoices": choices}
+
+
 def load_special_cases(path: Path = SPECIAL_CASES) -> dict[str, dict[str, str | bool | list[str]]]:
     """Read per-application presentation exceptions from the repository.
 
@@ -602,24 +616,50 @@ def fit_search_keywords(content: dict) -> dict | None:
     }
 
 
-def render(catalog_item: dict, version: str, vendor_path: Path = DATA / "vendor.json", template_path: Path = DATA / "templates/aws-ami.json", version_options: list[str] | None = None, special_cases_path: Path = SPECIAL_CASES) -> dict:
-    vendor, template = read_json(vendor_path), read_json(template_path)
+def validate_vendor_catalog(document: dict) -> None:
+    """Validate independent seller profiles; incomplete authoring profiles are allowed."""
+    if not isinstance(document, dict) or type(document.get("schemaVersion")) is not int or document["schemaVersion"] != 2:
+        raise ValueError("vendor catalog.schemaVersion must be 2")
+    vendors = document.get("vendors")
+    if not isinstance(vendors, list) or not vendors:
+        raise ValueError("vendor catalog.vendors must be a non-empty array")
+    ids = set()
+    for profile in vendors:
+        if not isinstance(profile, dict):
+            raise ValueError("vendor catalog entries must be objects")
+        vendor_id = profile.get("id")
+        if not isinstance(vendor_id, str) or not vendor_id.strip() or vendor_id != vendor_id.strip():
+            raise ValueError("vendor catalog entries require a non-empty id without surrounding whitespace")
+        if vendor_id in ids:
+            raise ValueError(f"duplicate vendor id: {vendor_id}")
+        ids.add(vendor_id)
+        if not isinstance(profile.get("name"), str) or not profile["name"].strip():
+            raise ValueError(f"vendors.{vendor_id}.name must be non-empty text")
+        for field, value in profile.items():
+            if field == "highlights":
+                if not isinstance(value, list) or not 1 <= len(value) <= 3 or any(not isinstance(item, str) or not item.strip() for item in value):
+                    raise ValueError(f"vendors.{vendor_id}.highlights must contain 1–3 non-empty strings")
+            elif not isinstance(value, str) or not value.strip():
+                raise ValueError(f"vendors.{vendor_id}.{field} must be non-empty text")
+    default = document.get("defaultVendorId")
+    if not isinstance(default, str) or default not in ids:
+        raise ValueError("vendor catalog.defaultVendorId must name an existing vendor")
+
+
+def select_vendor(document: dict, vendor_id: str | None = None) -> tuple[str, dict]:
+    validate_vendor_catalog(document)
+    selected = vendor_id if vendor_id is not None else document["defaultVendorId"]
+    by_id = {profile["id"]: profile for profile in document["vendors"]}
+    if selected not in by_id:
+        raise ValueError(f"unknown vendor id: {selected}")
+    return selected, dict(by_id[selected])
+
+
+def render(catalog_item: dict, version: str, vendor_path: Path = DATA / "vendor.json", template_path: Path = DATA / "templates/aws-ami.json", version_options: list[str] | None = None, special_cases_path: Path = SPECIAL_CASES, vendor_id: str | None = None) -> dict:
+    selected_vendor, vendor = select_vendor(read_json(vendor_path), vendor_id)
+    template = read_json(template_path)
     special_cases = load_special_cases(special_cases_path)
-    options = [str(item).strip() for item in (version_options or [])]
-    options = [
-        display_version(item)
-        for item in options
-        if item and item.casefold() != "latest" and is_community_version(item)
-    ]
-    options = list(dict.fromkeys(options))
-    multi_version = bool((special_cases.get(catalog_item.get("id")) or {}).get("multiVersion")) and len(options) >= 2
-    selection = f" {'/'.join(options)} for selection" if multi_version else ""
-    short_choices = version_choices(options)
-    displayed_version = display_version(version) if version else ""
-    # Includes its leading space so a missing version does not leave a double space.
-    version_choice = (
-        f" {short_choices}" if multi_version else (f" {displayed_version}" if displayed_version else "")
-    )
+    versions = version_values(catalog_item.get("id"), version, version_options, special_cases)
     namespaces = template.get("namespaces")
     if not isinstance(namespaces, list) or not namespaces or any(not isinstance(namespace, str) or not namespace for namespace in namespaces):
         raise ValueError("template.namespaces must contain at least one namespace")
@@ -645,6 +685,8 @@ def render(catalog_item: dict, version: str, vendor_path: Path = DATA / "vendor.
         not isinstance(item, str) or not item.strip() for item in highlights
     ):
         raise ValueError("vendor.highlights must contain 1–3 non-empty strings")
+    if template.get("vendorId") and template["vendorId"] != selected_vendor:
+        raise ValueError(f"template.vendorId does not match selected vendor: {selected_vendor}")
     catalog_values = dict(catalog_item)
     if not isinstance(catalog_values.get("hasenterprise"), bool):
         catalog_values["hasenterprise"] = True
@@ -653,14 +695,7 @@ def render(catalog_item: dict, version: str, vendor_path: Path = DATA / "vendor.
     available = {
         "catalog": catalog_values,
         "branding": branding,
-        "versions": {
-            "id": catalog_item.get("id"),
-            "version": displayed_version,
-            "choice": version_choice,
-            "selection": selection,
-            "multi": multi_version,
-            "shortChoices": short_choices,
-        },
+        "versions": versions,
         "vendor": vendor,
         "editions": editions,
     }
@@ -719,6 +754,8 @@ def render(catalog_item: dict, version: str, vendor_path: Path = DATA / "vendor.
     # Absent optional fields preserve the current AWS value. Empty arrays never clear it implicitly.
     validate_content(content)
     blockers = []
+    if vendor.get("contentStatus") == "draft":
+        blockers.append(f"vendor: {selected_vendor} copy requires review before publication")
     if not version:
         blockers.append("versions: version is missing")
     entity_id = catalog_item.get("entityId")
@@ -733,6 +770,7 @@ def render(catalog_item: dict, version: str, vendor_path: Path = DATA / "vendor.
     preview = {
         "schemaVersion": template["schemaVersion"],
         "templateId": template["templateId"],
+        "vendorId": selected_vendor,
         "target": template.get("target", {}),
         "AdditionalResources": content.get("AdditionalResources", []),
         "content": preview_content,
@@ -744,13 +782,14 @@ def render(catalog_item: dict, version: str, vendor_path: Path = DATA / "vendor.
     return {
         "schemaVersion": 1, "key": catalog_item["id"], "entityId": entity_id, "entityType": entity_type,
         "templateId": template["templateId"], "content": content, "preview": preview,
+        "vendorId": selected_vendor,
         "targets": targets,
         "trademark": catalog_item.get("trademark") or "",
         "titleTrademark": branding["titleTrademark"],
         "multiOffers": (special_cases.get(catalog_item["id"]) or {}).get("multiOffers"),
         "offerCodes": catalog_item.get("offerCodes") or {},
         "publishBlockers": blockers,
-        "sourceHash": digest({"catalog": catalog_item, "version": version, "vendor": vendor, "template": template, "specialCases": special_cases.get(catalog_item["id"])}),
+        "sourceHash": digest({"catalog": catalog_item, "version": version, "vendorId": selected_vendor, "vendor": vendor, "template": template, "specialCases": special_cases.get(catalog_item["id"])}),
     }
 
 

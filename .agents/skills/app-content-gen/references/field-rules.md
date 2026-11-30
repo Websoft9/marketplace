@@ -26,6 +26,7 @@ authoritative; this table is a summary.
 | `summary` | string, at most 10 words, no surrounding whitespace, no trailing punctuation, must not contain `open source` or `open-source` |
 | `description` | non-blank Markdown string, at most 150 whitespace-separated source tokens in total, including any lists; source whitespace is preserved |
 | `relatedApps` | array, at most 8 items; exact catalog Trademarks, no self-reference, no generic runtime, no duplicates |
+| `industry` | array, 1–10 unique ids from `config/industries.json`; primary first, no titles, free-form labels or duplicates. Horizontal infrastructure uses exactly one id; vertical solutions use 1–4 |
 | `hasenterprise` | JSON Boolean |
 | generated `keywords`, `usecases`, `overview`, `summary` | ASCII punctuation, except inside the item's trademark |
 
@@ -76,6 +77,28 @@ limits (count, exact Trademarks, generic runtime, self-reference) are in the
 table above. When the staging catalog is partial, pass `--reference` to
 `catalog verify` and `catalog apply` so the Trademark check uses the full store
 catalog.
+
+### `industry`
+
+- Read [industry-rules.md](industry-rules.md) before generating this field.
+- Use buyer-industry ids from `config/industries.json` only. Do not invent,
+  translate, rename or use display titles.
+- Classify the product first: horizontal infrastructure, business software, or
+  a vertical solution. The count policy follows that role.
+- Horizontal infrastructure uses exactly one id, usually
+  `software-it-services`; do not add vertical industries without evidence.
+- Business software (CRM, ERP, CMS, ecommerce, helpdesk, marketing, document
+  management, LMS, PIM and similar) must check the vendor's official
+  industries/solutions page once. Map the listed industries to standard ids and
+  keep up to 10, primary first. If no official list exists, infer from modules,
+  workflows, target users, official feature/audience pages, public customer
+  evidence or partner ecosystem; usually keep 2–6 ids, each with a concrete
+  basis, and report confidence.
+- Vertical solutions use 1–4 ids. The first id is the primary.
+- Do not invent a five-label set for a horizontal product, and do not ignore an
+  official industry list for business software. If the official list exceeds 10,
+  keep the 10 most prominent and report the omitted ids and the basis.
+- Do not infer industries from keywords, use cases or generic compliance claims.
 
 ### `overview`
 

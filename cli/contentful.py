@@ -11,10 +11,11 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Callable
 
+from .industries import industry_ids
 from .marketplace import load_json
 
 DEFAULT_API_URL = "https://cdn.contentful.com"
-DEFAULT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise", "description")
+DEFAULT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise", "description", "industry")
 USER_AGENT = "Websoft9-manufacture/1.0"
 Progress = Callable[[str], None]
 
@@ -107,6 +108,45 @@ def _entry_label(entry: dict[str, Any]) -> Any:
         if key in fields:
             return fields[key]
     return fields
+
+
+def _industry_key(value: Any, includes: dict[tuple[str, str], dict[str, Any]]) -> str | None:
+    """Return the delivery entry ``key`` for an industry link or value."""
+    if isinstance(value, str):
+        key = value.strip()
+        return key or None
+    if not isinstance(value, dict):
+        return None
+    sys = value.get("sys")
+    if not isinstance(sys, dict) or sys.get("type") != "Link" or sys.get("linkType") != "Entry":
+        return None
+    linked = includes.get(("Entry", str(sys.get("id"))))
+    if linked is None:
+        return None
+    key = (linked.get("fields") or {}).get("key")
+    if isinstance(key, dict):
+        key = next((item for item in key.values() if isinstance(item, str)), None)
+    return key.strip() if isinstance(key, str) and key.strip() else None
+
+
+def _resolve_industry(
+    value: Any,
+    includes: dict[tuple[str, str], dict[str, Any]],
+    table: frozenset[str],
+) -> tuple[Any, int]:
+    """Resolve industry links to standard ids, dropping unknown references."""
+    if not isinstance(value, list):
+        return value, 0
+    result: list[str] = []
+    dropped = 0
+    for item in value:
+        key = _industry_key(item, includes)
+        if key is not None and key in table:
+            if key not in result:
+                result.append(key)
+        else:
+            dropped += 1
+    return result, dropped
 
 
 def _resolve(value: Any, includes: dict[tuple[str, str], dict[str, Any]], raw: bool) -> Any:
@@ -343,6 +383,13 @@ def build_dataset(
             raise ContentfulError(f"duplicate Contentful application id: {item_id}")
         by_id[item_id] = container
 
+    industry_table: frozenset[str] = frozenset()
+    if "industry" in fields and not raw:
+        try:
+            industry_table = industry_ids()
+        except ValueError as error:
+            raise ContentfulError(str(error)) from None
+    industry_dropped = 0
     items: list[dict[str, Any]] = []
     missing: list[str] = []
     missing_fields: list[str] = []
@@ -368,7 +415,13 @@ def build_dataset(
                 else:
                     record[wanted] = None
                 continue
-            record[wanted] = _resolve(item_fields[matched], container["includes"], raw)
+            if wanted == "industry" and not raw:
+                record[wanted], dropped = _resolve_industry(
+                    item_fields[matched], container["includes"], industry_table
+                )
+                industry_dropped += dropped
+            else:
+                record[wanted] = _resolve(item_fields[matched], container["includes"], raw)
         if "hasenterprise" in record and record["hasenterprise"] is None:
             record["hasenterprise"] = True
         if absent:
@@ -379,6 +432,8 @@ def build_dataset(
         raise ContentfulError(f"{len(missing)} target application(s) are absent from Contentful: {preview}")
     if missing_fields:
         _print(progress, f"Empty field values for {len(missing_fields)} application-field pair(s); arrays use [] and other fields use null.")
+    if industry_dropped:
+        _print(progress, f"Dropped {industry_dropped} industry reference(s) not in config/industries.json")
     _print(progress, f"Matched {len(items)}/{len(target_keys)} target applications")
     result: dict[str, Any] = {
         "schemaVersion": 1,

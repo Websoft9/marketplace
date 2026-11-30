@@ -86,6 +86,7 @@ class CatalogPullTests(unittest.TestCase):
             "useCases": ["Blog", "CMS"],
             "relatedApps": ["Odoo", "Ghost"],
             "summary": "WordPress summary",
+            "industry": [link("Entry", "industry-retail")],
             "notRequested": "do not export",
         }, "wp-entry")
         self.odoo = entry({
@@ -113,7 +114,10 @@ class CatalogPullTests(unittest.TestCase):
             "hasEnterprise": False,
         }, "ghost-entry")
         self.extra = entry({"key": "not-in-catalog", "trademark": "Extra", "overview": "x", "keywords": [], "tags": [], "usecases": [], "summary": "x"})
-        self.includes = {"Entry": [{"sys": {"id": "tag-cms", "type": "Entry"}, "fields": {"name": "CMS"}}]}
+        self.includes = {"Entry": [
+            {"sys": {"id": "tag-cms", "type": "Entry"}, "fields": {"name": "CMS"}},
+            {"sys": {"id": "industry-retail", "type": "Entry"}, "fields": {"key": "retail"}},
+        ]}
 
     def tearDown(self) -> None:
         self.temp.cleanup()
@@ -133,6 +137,7 @@ class CatalogPullTests(unittest.TestCase):
                 {"id": "summary", "type": "Symbol"},
                 {"id": "hasenterprise", "type": "Boolean"},
                 {"id": "description", "type": "Text"},
+                {"id": "industry", "type": "Array"},
             ]}
         query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         self.assertEqual(query["content_type"], ["product"])
@@ -170,6 +175,8 @@ class CatalogPullTests(unittest.TestCase):
         self.assertEqual(dataset["items"][1]["overview"], "Odoo overview\nSecond paragraph")
         self.assertEqual(dataset["items"][0]["relatedApps"], ["Odoo", "Ghost"])
         self.assertEqual(dataset["items"][1]["relatedApps"], ["WordPress", "Ghost"])
+        self.assertEqual(dataset["items"][0]["industry"], ["retail"])
+        self.assertEqual(dataset["items"][1]["industry"], [])
         self.assertTrue(dataset["items"][0]["hasenterprise"])
         self.assertTrue(dataset["items"][1]["hasenterprise"])
         self.assertFalse(dataset["items"][2]["hasenterprise"])
@@ -189,6 +196,23 @@ class CatalogPullTests(unittest.TestCase):
         self.assertEqual(fetch.call_count, 3)  # schema + two entry pages
         self.assertNotIn("secret-token", json.dumps(dataset))
         self.assertNotIn("secret-token", result.stderr)
+
+    def test_industry_references_are_filtered_to_standard_table(self) -> None:
+        self.wordpress["fields"]["industry"] = [
+            link("Entry", "industry-retail"),
+            link("Entry", "industry-unknown"),
+            link("Entry", "industry-dangling"),
+        ]
+        self.includes["Entry"].append({
+            "sys": {"id": "industry-unknown", "type": "Entry"},
+            "fields": {"key": "not-a-real-industry"},
+        })
+        with mock.patch.object(contentful, "_get_json", side_effect=self.fake_get_json):
+            result = self.invoke("--page-size", "2", "--apps", "wordpress")
+        self.assertEqual(result.exit_code, 0, result.stderr)
+        item = json.loads(result.stdout)["items"][0]
+        self.assertEqual(item["industry"], ["retail"])
+        self.assertIn("Dropped 2 industry reference(s)", result.stderr)
 
     def test_apps_subset_uses_requested_order_and_count(self) -> None:
         with mock.patch.object(contentful, "_get_json", side_effect=self.fake_get_json):
@@ -262,6 +286,7 @@ class CatalogPullTests(unittest.TestCase):
             {"id": "relatedApps", "type": "Array"}, {"id": "summary", "type": "Symbol"},
             {"id": "hasenterprise", "type": "Boolean"},
             {"id": "description", "type": "Text"},
+            {"id": "industry", "type": "Array"},
         ]}
         def only_broken(url, token, timeout):
             if "/content_types/product" in url:
@@ -293,6 +318,7 @@ class CatalogPullTests(unittest.TestCase):
             {"id": "relatedApps", "type": "Array"}, {"id": "summary", "type": "Symbol"},
             {"id": "hasenterprise", "type": "Boolean"},
             {"id": "description", "type": "Text"},
+            {"id": "industry", "type": "Array"},
         ]}
         def api(url, token, timeout):
             if "/content_types/product" in url:
@@ -382,6 +408,7 @@ class CatalogPullTests(unittest.TestCase):
             "summary": {"type": "Symbol", "localized": True},
             "hasEnterprise": {"type": "Boolean", "localized": False},
             "description": {"type": "Text", "localized": True},
+            "industry": {"type": "Array", "localized": False},
         }
         cma_entry = {"sys": {"id": "entry"}, "fields": {
             "key": {"en-US": "wordpress"},

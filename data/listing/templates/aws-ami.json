@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "templateId": "aws-ami-v1",
+  "vendorId": "websoft9",
   "boldLongDescriptionHeadings": true,
   "namespaces": [
     "catalog",
@@ -43,7 +44,7 @@
     },
     {
       "heading": "What is included?",
-      "text": "{catalog.trademark}{editions.labelSpaced}{versions.selection}, {catalog.relatedApps | join: ', ', ', '}Nginx, Docker and {vendor.vendor} Console."
+      "text": "{catalog.trademark}{editions.labelSpaced}{versions.selection}, {catalog.relatedApps | join: ', ', ', '}Nginx, Docker and {vendor.name} Console."
     },
     {
       "heading": "Use cases",

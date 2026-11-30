@@ -99,12 +99,16 @@ Trademarks; a link that cannot be mapped back to a sold application is shown as
 | `summary` | `summary` | `--locale` |
 | `hasenterprise` | `hasEnterprise` | Non-localized |
 | `description` | `description` (Description) | `--locale` |
+| `industry` | `industry` | Non-localized; standard ids resolved to linked `delivery` entries |
 
 The field IDs and localization flags come from the Contentful content-type
 schema. The full entry is fetched first and only the target locale/fields are
 merged; other locales, `tags`, references and unknown fields are preserved.
 Input fields outside the table are rejected instead of silently ignored, except
 pull metadata such as `offerCodes`, `logo` and `screenshots`, which is ignored.
+`industry` values are standard ids from `config/industries.json`; push resolves
+them to linked `delivery` entries and fails on an unknown id or missing target
+entry instead of creating a dangling link.
 `--fields` restricts the
 push to a comma-separated subset of the table, so a generation pass that
 changed only `summary` cannot accidentally write stale values from other

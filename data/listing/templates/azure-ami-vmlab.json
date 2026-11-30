@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "templateId": "azure-ami-copy-v1",
+  "vendorId": "vmlab",
+  "offerAlias": "{catalog.trademark} with Websoft9",
+  "artifactType": "listing-copy-template",
+  "status": "draft",
+  "platform": "azure",
+  "marketplaceOfferFamily": "Azure Virtual Machine",
+  "purpose": "Authoring copy consumed by mk offer azure-draft. Not an API payload and not consumed by the AWS mk offer build/plan/apply commands.",
+  "namespaces": ["catalog", "branding", "versions", "vendor", "editions"],
+  "planConfiguration": {
+    "pricing": {
+      "licenseModel": "payAsYouGo",
+      "corePricing": {"priceInputOption": "perCore", "pricePerCore": 0.027}
+    },
+    "trial": {"type": "month", "value": 1},
+    "softwareReservation": [
+      {"type": "year", "term": 1, "percentageSave": 10},
+      {"type": "year", "term": 3, "percentageSave": 40}
+    ],
+    "operatingSystem": {"family": "linux", "type": "ubuntu"},
+    "imageType": "x64Gen2",
+    "securityType": ["trusted"],
+    "recommendedVmSizes": ["d2alds-standard-v7", "d2ads-standard-v7", "d4alds-standard-v7", "d4ads-standard-v7", "e2ads-standard-v7"],
+    "openPorts": [
+      {"label": "HTTP", "portRange": "80", "protocol": "both"},
+      {"label": "HTTP", "portRange": "443", "protocol": "both"},
+      {"label": "Websoft9 Console", "portRange": "9000", "protocol": "both"},
+      {"label": "Applications", "portRange": "9001-9010", "protocol": "both"}
+    ],
+    "vmProperties": {
+      "supportsExtensions": true,
+      "supportsBackup": true,
+      "supportsAcceleratedNetworking": true,
+      "networkVirtualAppliance": false,
+      "supportsNVMe": true,
+      "supportsCloudInit": true,
+      "supportsAadLogin": true,
+      "supportsHibernation": false,
+      "supportsRemoteConnection": true,
+      "requiresCustomArmTemplate": false
+    }
+  },
+  "resellConfiguration": {"resellerChannelState": "all", "audiences": []},
+  "draftSetup": {
+    "termsConditions": "standardMicrosoft",
+    "categories": {
+      "it-and-management-tools": ["business-applications"]
+    },
+    "logoUrl": "https://libs.websoft9.com/marketplace/azure/vmlab-logo.png",
+    "plan": {
+      "id": "standard",
+      "name": "Activepieces Self-Hosted",
+      "summary": "No-code automation and AI workflows on your own Azure infrastructure.",
+      "description": "Self-host Activepieces on Azure with Websoft9 application management. Build no-code workflows that connect apps, APIs, and webhooks. Azure infrastructure and third-party service charges are separate. Operating system, image version and software pricing must be configured separately."
+    }
+  },
+  "listingCopy": {
+    "name": "{branding.titleTrademark} on Azure - Preconfigured, Hardened, Ready in Minutes",
+    "searchResultsSummary": "{catalog.summary}",
+    "shortDescription": "{versions.multi ? 'Choose from ' : 'Deploy '}{catalog.trademark}{versions.choice}{versions.multi ? ' at launch' : ''} for self-hosting on Azure. Use Websoft9 Console to manage HTTPS, backups, monitoring, upgrades, and rollback.",
+    "descriptionSections": [
+      {
+        "heading": "",
+        "text": "Deploy {catalog.trademark}{editions.labelSpaced} quickly and securely on Azure with this hardened Virtual Machine image. Integrated Websoft9 Hosting Platform Console gives you one-click HTTPS setup, automated backups, real-time monitoring, upgrade rollback, application lifecycle management, and access to a built-in app store for rapid template deployment."
+      },
+      {
+        "heading": "Highlights",
+        "items": [
+          "Upstream release in a hardened image, unmodified and no lock-in, with cloud-native deployment powered by Docker containers for easy management, portability, and scalable operation on Azure.",
+          "Websoft9 Console: HTTPS setup, automated backups, monitoring, upgrade rollback, and application lifecycle management; SSH optional.",
+          "AI-driven operations: Supports integration with OpenCode, GitHub Copilot, and other AIOps tools."
+        ]
+      },
+      {
+        "heading": "What is included?",
+        "text": "{catalog.trademark}{editions.labelSpaced}{versions.included}, {catalog.relatedApps | join: ', ', ', '}Docker, Websoft9{versions.websoft9Spaced}."
+      },
+      {
+        "heading": "Getting started",
+        "text": "To get started, simply use your local web browser to access the Websoft9 Console:",
+        "items": [
+          "Open http://VM_Public_IP:9000 to launch the setup wizard.",
+          "For public application access and domain binding, ports 80 (HTTP) and 443 (HTTPS) are required. Port 9000 is used for Console setup and management; restrict it to trusted IPs.",
+          "No need to SSH into the VM for standard setup—everything is managed visually in Websoft9 Console."
+        ],
+        "afterText": "The process is fast, intuitive, and designed for all users. Follow the application guide to configure access and complete initial setup."
+      },
+      {
+        "heading": "About {catalog.trademark}",
+        "text": "{catalog.overview}"
+      },
+      {
+        "heading": "Use Cases",
+        "text": "{catalog.usecases | join: ', '}"
+      },
+      {
+        "heading": "Trademark statement",
+        "text": "{catalog.trademark} {vendor.trademarkStatement} {vendor.resellerStatement}"
+      }
+    ],
+    "usefulLinks": [
+      {
+        "text": "{catalog.trademark} application guide",
+        "url": "https://support.websoft9.com/en/docs/{catalog.id}"
+      },
+      {
+        "text": "Install Websoft9 on Azure",
+        "url": "https://support.websoft9.com/en/docs/install-azure/"
+      }
+    ],
+    "privacyPolicyUrl": "{vendor.privacyPolicyUrl}",
+    "supportWebsite": "{vendor.supportWebsite}"
+  },
+  "reviewNotes": [
+    "Copy follows the user-supplied Azure listing structure. Hardening, HTTPS automation, backups, real-time monitoring, rollback, container deployment and AIOps integrations require image/capability review before publication; draft copy is not verification.",
+    "Application versions and the Websoft9 release come from the configured version source, never from a hardcoded Odoo example. Version availability and multiVersion curation are not proof of inclusion in a VM image.",
+    "Edition labels, title branding and multi-version curation reuse app-special-cases.json. Alias and body copy keep the catalog trademark; only the public title uses branding.titleTrademark.",
+    "Initial draft creation includes copy only. The separate complete command can add standard legal terms, categories, explicitly authorized reference contacts and preview audience, logos and plan overview. Images, versions and prices remain separate.",
+    "Do not copy SLA, security guarantees, savings, image versions or private contacts from another offer."
+  ],
+  "sources": [
+    "https://learn.microsoft.com/en-us/partner-center/marketplace-offers/product-ingestion-api",
+    "https://learn.microsoft.com/en-us/partner-center/marketplace-offers/azure-vm-offer-listing",
+    "https://azuremarketplace.microsoft.com/en-us/marketplace/apps/vmlabinc1613642184700.wordpress",
+    "https://azuremarketplace.microsoft.com/en-us/marketplace/apps/vmlabinc1613642184700.mattermost",
+    "https://support.websoft9.com/en/docs/activepieces"
+  ]
+}

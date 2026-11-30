@@ -1,17 +1,51 @@
 {
-  "schemaVersion": 1,
-  "vendor": "Websoft9",
-  "aboutVendor": "Websoft9 productionizes open-source software on public clouds: official upstream releases, wrapped with our self-developed management panel, operations toolset, and expert support. The result is a self-hosted deployment that is easier to run and maintain.",
-  "consoleSummary": "Websoft9 Console helps configure HTTPS, backups, monitoring, and application maintenance.",
-  "highlights": [
-    "Unmodified upstream software in a hardened image with LTS-aligned support for production use",
-    "Websoft9 Console for HTTPS, backup, monitoring, and upgrades with rollback; SSH optional",
-    "Support with 24-hour response SLA on business days"
-  ],
-  "supportSummary": "Websoft9 provides documentation, configuration guidance and troubleshooting for its Console and supported application deployments.",
-  "supportContact": "help@websoft9.com",
-  "supportScope": "Contact Websoft9 for deployment and operations support.",
-  "trademarkStatement": "is a trademark of its respective owner. This image is independently provided by Websoft9 and is not affiliated with, sponsored by, or endorsed by the trademark owner.",
-  "billingSummary": "The Websoft9 software fee covers the Console, operations toolset, and business-day support with a 24-hour response SLA.",
-  "sshSummary": "No. The standard deployment is completed in the browser through Websoft9 Console. SSH remains available for advanced customization."
+  "schemaVersion": 2,
+  "defaultVendorId": "websoft9",
+  "vendors": [
+    {
+      "id": "websoft9",
+      "name": "Websoft9",
+      "platformSummary": "Websoft9 is a lightweight self-hosting platform for deploying and managing applications on your own cloud infrastructure. Its web interface supports application deployment, domain binding, HTTPS configuration, access control, and status monitoring.",
+      "resellerStatement": "Websoft9 is a trademark of Websoft9 Inc.",
+      "privacyPolicyUrl": "https://support.websoft9.com/en/docs/legal/privacy",
+      "supportWebsite": "https://support.websoft9.com/en",
+      "aboutVendor": "Websoft9 productionizes open-source software on public clouds: official upstream releases, wrapped with our self-developed management panel, operations toolset, and expert support. The result is a self-hosted deployment that is easier to run and maintain.",
+      "consoleSummary": "Websoft9 Console helps configure HTTPS, backups, monitoring, and application maintenance.",
+      "highlights": [
+        "Unmodified upstream software in a hardened image with LTS-aligned support for production use",
+        "Websoft9 Console for HTTPS, backup, monitoring, and upgrades with rollback; SSH optional",
+        "Support with 24-hour response SLA on business days"
+      ],
+      "supportSummary": "Websoft9 provides documentation, configuration guidance and troubleshooting for its Console and supported application deployments.",
+      "supportContact": "help@websoft9.com",
+      "supportScope": "Contact Websoft9 for deployment and operations support.",
+      "trademarkStatement": "is a trademark of its respective owner. This image is independently provided by Websoft9 and is not affiliated with, sponsored by, or endorsed by the trademark owner.",
+      "billingSummary": "The Websoft9 software fee covers the Console, operations toolset, and business-day support with a 24-hour response SLA.",
+      "sshSummary": "No. The standard deployment is completed in the browser through Websoft9 Console. SSH remains available for advanced customization."
+    },
+    {
+      "id": "vmlab",
+      "name": "VMLAB INC.",
+      "platformSummary": "Websoft9 is a lightweight self-hosting platform for deploying and managing applications on your own cloud infrastructure. Its web interface supports application deployment, domain binding, HTTPS configuration, access control, and status monitoring.",
+      "resellerStatement": "Websoft9 is a trademark of Websoft9 Inc. VMLab is an authorized reseller of Websoft9.",
+      "privacyPolicyUrl": "https://support.websoft9.com/en/docs/legal/privacy",
+      "supportWebsite": "https://support.websoft9.com/en",
+      "azureCopyEvidence": "Reusable platform description, reseller disclosure, privacy and support links observed in live VMLab WordPress and Mattermost listings on 2026-11-27. Sources: https://azuremarketplace.microsoft.com/en-us/marketplace/apps/vmlabinc1613642184700.wordpress ; https://azuremarketplace.microsoft.com/en-us/marketplace/apps/vmlabinc1613642184700.mattermost . This does not verify SLA, billing or a new offer's image configuration.",
+      "contentStatus": "draft",
+      "reviewNotes": "Draft adapted from Websoft9 copy at the author's request. Confirm Console availability, support ownership, help@websoft9.com, the 24-hour business-day SLA, hardening, and software-fee coverage for VMLab offers before publication.",
+      "aboutVendor": "VMLAB INC. packages open-source software for deployment on public clouds. These images combine upstream software with Websoft9 Console, operations tools, and deployment support to simplify self-hosted application management.",
+      "consoleSummary": "Websoft9 Console helps configure HTTPS, backups, monitoring, and application maintenance.",
+      "highlights": [
+        "Unmodified upstream software in a hardened image with LTS-aligned support for production use",
+        "Websoft9 Console for HTTPS, backup, monitoring, and upgrades with rollback; SSH optional",
+        "Support with 24-hour response SLA on business days"
+      ],
+      "supportSummary": "Deployment support includes documentation, configuration guidance and troubleshooting for Websoft9 Console and supported application deployments.",
+      "supportContact": "help@websoft9.com",
+      "supportScope": "Contact help@websoft9.com for deployment and operations support.",
+      "trademarkStatement": "is a trademark of its respective owner. This image is independently provided by VMLAB INC. and is not affiliated with, sponsored by, or endorsed by the trademark owner.",
+      "billingSummary": "The software fee covers Websoft9 Console, operations tools, and business-day support with a 24-hour response SLA.",
+      "sshSummary": "No. The standard deployment is completed in the browser through Websoft9 Console. SSH remains available for advanced customization."
+    }
+  ]
 }

@@ -16,6 +16,7 @@ from .. import offer_report
 from .. import offer_resolve
 from ..marketplace import CATALOG_URL, CONFIGURED_PLATFORMS, OFFER_SOURCE, VERSIONS_URL, catalog_default_path
 from .store import products_command
+from .azure_draft import azure_draft_command
 
 
 @click.group("offer")
@@ -25,6 +26,7 @@ def offer_command() -> None:
 
 # One read-only inventory implementation and JSON contract for both entry points.
 offer_command.add_command(products_command, "list")
+offer_command.add_command(azure_draft_command)
 
 
 def single_app(_ctx, _param, value):
@@ -43,7 +45,9 @@ def inputs(function):
         click.option("--versions", default=VERSIONS_URL, metavar="SOURCE",
                      help="Application version source URL or local JSON."),
         click.option("--vendor", type=click.Path(exists=True, dir_okay=False, path_type=Path),
-                     default=service.DATA / "vendor.json"),
+                      default=service.DATA / "vendor.json"),
+        click.option("--vendor-id", default=None,
+                     help="Seller id in vendor.json. Default: defaultVendorId."),
         click.option("--template", type=click.Path(exists=True, dir_okay=False, path_type=Path),
                      default=service.DATA / "templates/aws-ami.json"),
     ):
@@ -51,7 +55,7 @@ def inputs(function):
     return function
 
 
-def bundle(app, catalog_source, versions, vendor, template, assets_path=None):
+def bundle(app, catalog_source, versions, vendor, template, assets_path=None, vendor_id=None):
     try:
         if assets_path is not None:
             _, by_id = catalog_data.load_catalog(catalog_source or str(catalog_default_path()))
@@ -64,7 +68,7 @@ def bundle(app, catalog_source, versions, vendor, template, assets_path=None):
             versions_source=versions,
         )
         return service.render(
-            item, version, vendor, template, version_options=version_options
+            item, version, vendor, template, version_options=version_options, vendor_id=vendor_id
         )
     except Exception as error:
         raise click.ClickException(f"invalid offer data: {error}") from error
@@ -339,7 +343,7 @@ def targets_command(app, cloud, catalog_source, offer_codes, allow_unlisted_code
               help="Full product_en.json catalog for detecting other applications and ambiguous titles.")
 @click.option("--output", "output_path", type=click.Path(dir_okay=False, path_type=Path), metavar="PATH",
               help="Write the resolved targets here instead of stdout.")
-def resolve_command(app, catalog_source, versions, vendor, template, cloud, code, offer, profile, inventory_path, visibility, product_catalog, output_path):
+def resolve_command(app, catalog_source, versions, vendor, vendor_id, template, cloud, code, offer, profile, inventory_path, visibility, product_catalog, output_path):
     """Resolve public AWS store facts to offer targets by application.
 
     Matches the application by trademark in the live listing title/summary,
@@ -360,7 +364,7 @@ def resolve_command(app, catalog_source, versions, vendor, template, cloud, code
         offer = None
     catalog_path = Path(catalog_source or catalog_default_path())
     expected = catalog_file.read_bytes(catalog_path)
-    value = bundle(app, catalog_source, versions, vendor, template)
+    value = bundle(app, catalog_source, versions, vendor, template, vendor_id=vendor_id)
     try:
         offer_resolve.validate_offer_choice(value, offer)
         inventory = store.get_inventory(
@@ -479,11 +483,11 @@ def doctor_command(cloud, plan_role_arn, apply_role_arn):
               help="Default: data/.work/<cloud>/<key>.json; use - for stdout.")
 @click.option("--publish-ready", is_flag=True,
               help="Fail without writing when required version or Catalog identity is missing.")
-def build_command(app, catalog_source, versions, vendor, template, cloud, offer_codes, allow_unlisted_codes, output_path, publish_ready):
+def build_command(app, catalog_source, versions, vendor, vendor_id, template, cloud, offer_codes, allow_unlisted_codes, output_path, publish_ready):
     """Build a human-review preview matching the authoring template."""
     if allow_unlisted_codes and offer_codes is None:
         raise click.ClickException("--allow-unlisted-codes requires explicit --offer-codes")
-    value = bundle(app, catalog_source, versions, vendor, template)
+    value = bundle(app, catalog_source, versions, vendor, template, vendor_id=vendor_id)
     preview = value["preview"]
     target_platform = (preview.get("target") or {}).get("platform")
     if target_platform != cloud:
@@ -561,6 +565,7 @@ def build_command(app, catalog_source, versions, vendor, template, cloud, offer_
             "schemaVersion": 1,
             "key": value["key"],
             "cloud": cloud,
+            "vendorId": value["vendorId"],
             "targets": targets,
         }
     else:
@@ -646,6 +651,8 @@ def assets_build_command(app, catalog_source, template, output_path):
               help="Application version source URL or local JSON.")
 @click.option("--vendor", type=click.Path(exists=True, dir_okay=False, path_type=Path),
               default=service.DATA / "vendor.json")
+@click.option("--vendor-id", default=None,
+              help="Seller id in vendor.json. Default: defaultVendorId.")
 @click.option("--template", type=click.Path(exists=True, dir_okay=False, path_type=Path),
               default=service.DATA / "templates/aws-ami.json")
 @click.option("--max", "max_length", type=click.IntRange(1), default=72, show_default=True,
@@ -654,7 +661,7 @@ def assets_build_command(app, catalog_source, template, output_path):
               help="Exit non-zero when any title exceeds the maximum.")
 @click.option("--json", "as_json", is_flag=True,
               help="Print the complete result as JSON.")
-def titles_command(app_list, cloud, catalog_source, versions, vendor, template, max_length, strict, as_json):
+def titles_command(app_list, cloud, catalog_source, versions, vendor, vendor_id, template, max_length, strict, as_json):
     """Render every ProductTitle and report those over the AWS limit."""
     source = catalog_source or str(catalog_default_path())
     try:
@@ -680,7 +687,7 @@ def titles_command(app_list, cloud, catalog_source, versions, vendor, template, 
         version = options[0] if options else ""
         try:
             value = service.render(
-                item, version, vendor, template, version_options=options
+                item, version, vendor, template, version_options=options, vendor_id=vendor_id
             )
         except (OSError, ValueError) as error:
             errors.append({"app": app, "error": str(error)})
@@ -878,9 +885,9 @@ def resolve_entity_command(cloud, codes, profile):
               help="Restrict planning to this offer code; repeatable.")
 @click.option("--output", "output_path", type=click.Path(dir_okay=False, path_type=Path), metavar="PATH",
               help="Write the complete plan/request here instead of stdout.")
-def plan_command(app, catalog_source, versions, vendor, template, assets_path, current, profile, all_codes, offer_codes, output_path):
+def plan_command(app, catalog_source, versions, vendor, vendor_id, template, assets_path, current, profile, all_codes, offer_codes, output_path):
     """Produce a revision-bound UpdateInformation diff without submitting it."""
-    value = bundle(app, catalog_source, versions, vendor, template, assets_path)
+    value = bundle(app, catalog_source, versions, vendor, template, assets_path, vendor_id=vendor_id)
     if assets_path is not None:
         value["operationId"] = uuid.uuid4().hex
     targets = _selected_targets(value, all_codes, offer_codes)
@@ -950,11 +957,11 @@ def submit_target(client, target):
 @click.option("--profile", default=None)
 @click.option("--wait-seconds", type=click.IntRange(min=0), default=0, show_default=True,
               help="Optional polling timeout; 0 returns after submission without read-back.")
-def apply_command(app, catalog_source, versions, vendor, template, assets_path, approve_plan_hash, plan_path, profile, wait_seconds):
+def apply_command(app, catalog_source, versions, vendor, vendor_id, template, assets_path, approve_plan_hash, plan_path, profile, wait_seconds):
     """Submit exactly the reviewed plan after rechecking source and live revision."""
     if assets_path is None and approve_plan_hash is not None:
         raise click.BadParameter("--approve-plan-hash currently applies only with --assets")
-    value = bundle(app, catalog_source, versions, vendor, template, assets_path)
+    value = bundle(app, catalog_source, versions, vendor, template, assets_path, vendor_id=vendor_id)
     if value["publishBlockers"]:
         raise click.ClickException("publication blocked: " + "; ".join(value["publishBlockers"]))
     resolved = value.get("targets") or []
