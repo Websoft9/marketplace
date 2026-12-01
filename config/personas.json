@@ -1,0 +1,1732 @@
+{
+  "schemaVersion": 1,
+  "groups": [
+    {
+      "id": "engineering-it",
+      "name": "Engineering & IT",
+      "description": "Software development, infrastructure, security and IT operations."
+    },
+    {
+      "id": "data-ai",
+      "name": "Data & AI",
+      "description": "Data engineering, analytics, data science and machine learning."
+    },
+    {
+      "id": "product-design",
+      "name": "Product & Design",
+      "description": "Product management, project delivery, design and business analysis."
+    },
+    {
+      "id": "marketing-content",
+      "name": "Marketing & Content",
+      "description": "Marketing, content production, design and e-commerce operations."
+    },
+    {
+      "id": "sales-customer",
+      "name": "Sales & Customer",
+      "description": "Sales, customer success and customer support."
+    },
+    {
+      "id": "finance-hr-admin",
+      "name": "Finance, HR & Admin",
+      "description": "Finance, people operations, administration, legal and procurement."
+    },
+    {
+      "id": "operations-supply",
+      "name": "Operations & Supply Chain",
+      "description": "Business operations, supply chain and logistics."
+    },
+    {
+      "id": "leadership",
+      "name": "Leadership",
+      "description": "Cross-functional executives and business leaders."
+    }
+  ],
+  "roles": [
+    {
+      "id": "developer",
+      "name": "Developer",
+      "group": "engineering-it",
+      "tier": "core",
+      "description": "Writes and maintains application code.",
+      "aliases": [
+        "software engineer",
+        "programmer",
+        "coder"
+      ]
+    },
+    {
+      "id": "architect",
+      "name": "Architect",
+      "group": "engineering-it",
+      "tier": "core",
+      "description": "Designs system architecture and technical standards.",
+      "aliases": [
+        "solution architect",
+        "technical architect",
+        "enterprise architect"
+      ]
+    },
+    {
+      "id": "devops",
+      "name": "DevOps / SRE",
+      "group": "engineering-it",
+      "tier": "core",
+      "description": "Automates delivery, infrastructure and reliability.",
+      "aliases": [
+        "site reliability engineer",
+        "platform engineer",
+        "SRE"
+      ]
+    },
+    {
+      "id": "sysadmin",
+      "name": "System Administrator",
+      "group": "engineering-it",
+      "tier": "core",
+      "description": "Operates servers, networks, endpoints and platforms.",
+      "aliases": [
+        "sysadmin",
+        "IT administrator",
+        "network administrator"
+      ]
+    },
+    {
+      "id": "security",
+      "name": "Security Engineer",
+      "group": "engineering-it",
+      "tier": "specialist",
+      "description": "Protects systems, applications and data.",
+      "aliases": [
+        "security analyst",
+        "AppSec engineer",
+        "SecOps engineer"
+      ]
+    },
+    {
+      "id": "qa",
+      "name": "QA Engineer",
+      "group": "engineering-it",
+      "tier": "specialist",
+      "description": "Tests software quality, automation and performance.",
+      "aliases": [
+        "test engineer",
+        "SDET",
+        "quality assurance engineer"
+      ]
+    },
+    {
+      "id": "dba",
+      "name": "Database Administrator",
+      "group": "engineering-it",
+      "tier": "specialist",
+      "description": "Runs, tunes and protects databases.",
+      "aliases": [
+        "DBA",
+        "database engineer"
+      ]
+    },
+    {
+      "id": "data-analyst",
+      "name": "Data Analyst",
+      "group": "data-ai",
+      "tier": "core",
+      "description": "Answers business questions with BI and data analysis.",
+      "aliases": [
+        "BI analyst",
+        "business intelligence analyst"
+      ]
+    },
+    {
+      "id": "data-engineer",
+      "name": "Data Engineer",
+      "group": "data-ai",
+      "tier": "core",
+      "description": "Builds data pipelines, warehouses and integrations.",
+      "aliases": [
+        "analytics engineer",
+        "ETL developer"
+      ]
+    },
+    {
+      "id": "data-scientist",
+      "name": "Data Scientist",
+      "group": "data-ai",
+      "tier": "specialist",
+      "description": "Builds statistical and predictive models.",
+      "aliases": [
+        "statistician",
+        "applied scientist"
+      ]
+    },
+    {
+      "id": "ml-engineer",
+      "name": "ML Engineer",
+      "group": "data-ai",
+      "tier": "specialist",
+      "description": "Trains, serves and operates machine-learning models.",
+      "aliases": [
+        "machine learning engineer",
+        "MLOps engineer",
+        "LLM engineer"
+      ]
+    },
+    {
+      "id": "product-manager",
+      "name": "Product Manager",
+      "group": "product-design",
+      "tier": "core",
+      "description": "Owns product strategy, requirements and roadmap.",
+      "aliases": [
+        "product owner",
+        "PM"
+      ]
+    },
+    {
+      "id": "project-manager",
+      "name": "Project Manager",
+      "group": "product-design",
+      "tier": "core",
+      "description": "Owns delivery plans, schedules and coordination.",
+      "aliases": [
+        "program manager",
+        "delivery manager",
+        "scrum master"
+      ]
+    },
+    {
+      "id": "product-designer",
+      "name": "Product Designer",
+      "group": "product-design",
+      "tier": "core",
+      "description": "Designs UI, UX, interaction and design systems.",
+      "aliases": [
+        "UX designer",
+        "UI designer",
+        "interaction designer"
+      ]
+    },
+    {
+      "id": "business-analyst",
+      "name": "Business Analyst",
+      "group": "product-design",
+      "tier": "core",
+      "description": "Translates business processes into requirements and systems.",
+      "aliases": [
+        "process analyst",
+        "systems analyst"
+      ]
+    },
+    {
+      "id": "marketing",
+      "name": "Marketing",
+      "group": "marketing-content",
+      "tier": "core",
+      "description": "Runs brand, growth, campaigns and demand generation.",
+      "aliases": [
+        "marketer",
+        "growth marketer",
+        "digital marketer"
+      ]
+    },
+    {
+      "id": "content-editor",
+      "name": "Content Editor",
+      "group": "marketing-content",
+      "tier": "core",
+      "description": "Creates, edits and publishes content and documentation.",
+      "aliases": [
+        "content creator",
+        "editor",
+        "technical writer"
+      ]
+    },
+    {
+      "id": "graphic-designer",
+      "name": "Graphic Designer",
+      "group": "marketing-content",
+      "tier": "specialist",
+      "description": "Creates visual, brand and campaign assets.",
+      "aliases": [
+        "visual designer",
+        "brand designer"
+      ]
+    },
+    {
+      "id": "ecommerce-operator",
+      "name": "E-commerce Operator",
+      "group": "marketing-content",
+      "tier": "specialist",
+      "description": "Runs storefront, catalog, orders and promotions.",
+      "aliases": [
+        "ecommerce manager",
+        "online store operator"
+      ]
+    },
+    {
+      "id": "sales",
+      "name": "Sales",
+      "group": "sales-customer",
+      "tier": "core",
+      "description": "Manages leads, opportunities and deals.",
+      "aliases": [
+        "sales representative",
+        "account executive",
+        "business development"
+      ]
+    },
+    {
+      "id": "customer-success",
+      "name": "Customer Success",
+      "group": "sales-customer",
+      "tier": "core",
+      "description": "Drives adoption, retention and expansion.",
+      "aliases": [
+        "CSM",
+        "customer success manager"
+      ]
+    },
+    {
+      "id": "customer-support",
+      "name": "Customer Support",
+      "group": "sales-customer",
+      "tier": "core",
+      "description": "Resolves tickets, questions and incidents.",
+      "aliases": [
+        "support agent",
+        "helpdesk agent",
+        "service desk"
+      ]
+    },
+    {
+      "id": "accountant",
+      "name": "Accountant / Finance",
+      "group": "finance-hr-admin",
+      "tier": "core",
+      "description": "Handles accounting, reporting, tax and budgeting.",
+      "aliases": [
+        "finance analyst",
+        "bookkeeper",
+        "controller"
+      ]
+    },
+    {
+      "id": "hr",
+      "name": "HR",
+      "group": "finance-hr-admin",
+      "tier": "core",
+      "description": "Runs recruiting, people operations and payroll.",
+      "aliases": [
+        "human resources",
+        "people operations",
+        "recruiter"
+      ]
+    },
+    {
+      "id": "administrative",
+      "name": "Administrative",
+      "group": "finance-hr-admin",
+      "tier": "core",
+      "description": "Supports office, documents, assets and workflows.",
+      "aliases": [
+        "admin assistant",
+        "office manager",
+        "executive assistant"
+      ]
+    },
+    {
+      "id": "legal-compliance",
+      "name": "Legal & Compliance",
+      "group": "finance-hr-admin",
+      "tier": "specialist",
+      "description": "Handles contracts, privacy, audit and regulatory compliance.",
+      "aliases": [
+        "legal counsel",
+        "compliance officer",
+        "privacy officer"
+      ]
+    },
+    {
+      "id": "procurement",
+      "name": "Procurement",
+      "group": "finance-hr-admin",
+      "tier": "specialist",
+      "description": "Sources, compares and purchases goods and services.",
+      "aliases": [
+        "buyer",
+        "purchasing officer",
+        "sourcing specialist"
+      ]
+    },
+    {
+      "id": "operations",
+      "name": "Operations",
+      "group": "operations-supply",
+      "tier": "core",
+      "description": "Runs business processes, delivery and resources.",
+      "aliases": [
+        "operations manager",
+        "business operations"
+      ]
+    },
+    {
+      "id": "supply-chain",
+      "name": "Supply Chain & Logistics",
+      "group": "operations-supply",
+      "tier": "specialist",
+      "description": "Plans inventory, warehousing, logistics and fulfillment.",
+      "aliases": [
+        "supply chain manager",
+        "logistics manager",
+        "warehouse manager"
+      ]
+    },
+    {
+      "id": "executive",
+      "name": "Executive",
+      "group": "leadership",
+      "tier": "core",
+      "description": "Sets direction and makes cross-functional decisions.",
+      "aliases": [
+        "C-level",
+        "general manager",
+        "business leader"
+      ]
+    }
+  ],
+  "personas": [
+    {
+      "id": "teacher",
+      "name": "Teacher",
+      "industries": [
+        "education"
+      ],
+      "roles": [
+        "content-editor"
+      ],
+      "personaType": "practitioner",
+      "status": "active",
+      "description": "Educator who designs courses, delivers lessons and assesses learners; use for LMS, virtual classroom and course authoring products.",
+      "aliases": [
+        "instructor",
+        "lecturer",
+        "educator"
+      ]
+    },
+    {
+      "id": "student",
+      "name": "Student",
+      "industries": [
+        "education"
+      ],
+      "roles": [],
+      "personaType": "end-user",
+      "status": "active",
+      "description": "Learner who consumes courses, assessments and learning resources; use only for education products, not as a generic beginner label.",
+      "aliases": [
+        "learner",
+        "pupil"
+      ]
+    },
+    {
+      "id": "researcher",
+      "name": "Researcher",
+      "industries": [
+        "education",
+        "life-sciences",
+        "public-sector"
+      ],
+      "roles": [
+        "data-scientist",
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "active",
+      "description": "Academic or industry researcher who runs experiments and analyzes data; use for research data, lab and analytics products.",
+      "aliases": [
+        "academic researcher",
+        "research scholar"
+      ]
+    },
+    {
+      "id": "education-administrator",
+      "name": "Education Administrator",
+      "industries": [
+        "education"
+      ],
+      "roles": [
+        "administrative",
+        "operations"
+      ],
+      "personaType": "administrator",
+      "status": "active",
+      "description": "Runs academic programs, enrollment, scheduling or student services; use for SIS, administration and campus operations.",
+      "aliases": [
+        "school administrator",
+        "registrar",
+        "academic administrator"
+      ]
+    },
+    {
+      "id": "instructional-designer",
+      "name": "Instructional Designer",
+      "industries": [
+        "education"
+      ],
+      "roles": [
+        "content-editor",
+        "product-designer"
+      ],
+      "personaType": "practitioner",
+      "status": "active",
+      "description": "Designs curricula, learning paths and course materials; use for authoring, LMS and assessment tools.",
+      "aliases": [
+        "curriculum designer",
+        "learning designer"
+      ]
+    },
+    {
+      "id": "policy-analyst",
+      "name": "Policy Analyst",
+      "industries": [
+        "public-sector",
+        "nonprofit"
+      ],
+      "roles": [
+        "business-analyst",
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "active",
+      "description": "Researches, models and evaluates public policy; use for open data, BI, evidence and regulatory analysis.",
+      "aliases": [
+        "policy researcher",
+        "public policy analyst"
+      ]
+    },
+    {
+      "id": "case-worker",
+      "name": "Case Worker",
+      "industries": [
+        "public-sector",
+        "nonprofit"
+      ],
+      "roles": [
+        "operations",
+        "administrative"
+      ],
+      "personaType": "practitioner",
+      "status": "active",
+      "description": "Manages citizen or client cases and service delivery; use for case management, social services and workflow products.",
+      "aliases": [
+        "case manager",
+        "social worker"
+      ]
+    },
+    {
+      "id": "public-administrator",
+      "name": "Public Administrator",
+      "industries": [
+        "public-sector"
+      ],
+      "roles": [
+        "administrative",
+        "operations"
+      ],
+      "personaType": "administrator",
+      "status": "active",
+      "description": "Runs a public agency, department or program; use for administration, operations and reporting.",
+      "aliases": [
+        "civil servant",
+        "government administrator"
+      ]
+    },
+    {
+      "id": "communications-officer",
+      "name": "Communications Officer",
+      "industries": [
+        "public-sector"
+      ],
+      "roles": [
+        "marketing",
+        "content-editor"
+      ],
+      "personaType": "practitioner",
+      "status": "active",
+      "description": "Handles public affairs, press and citizen communications; use for CMS, campaign and publishing products.",
+      "aliases": [
+        "public affairs officer",
+        "press officer"
+      ]
+    },
+    {
+      "id": "procurement-officer",
+      "name": "Procurement Officer",
+      "industries": [
+        "public-sector"
+      ],
+      "roles": [
+        "procurement"
+      ],
+      "personaType": "buyer",
+      "status": "active",
+      "description": "Runs public tenders, contracting and vendor management; use for procurement and sourcing products.",
+      "aliases": [
+        "public procurement officer",
+        "contracting officer"
+      ]
+    },
+    {
+      "id": "physician",
+      "name": "Physician",
+      "industries": [
+        "healthcare"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Diagnoses and treats patients; use for EHR, clinical workflow and telehealth products.",
+      "aliases": [
+        "doctor",
+        "clinician"
+      ]
+    },
+    {
+      "id": "nurse",
+      "name": "Nurse",
+      "industries": [
+        "healthcare"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Delivers patient care and coordinates ward workflows; use for clinical, scheduling and care products.",
+      "aliases": [
+        "registered nurse",
+        "RN"
+      ]
+    },
+    {
+      "id": "pharmacist",
+      "name": "Pharmacist",
+      "industries": [
+        "healthcare"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Dispenses and manages medications; use for pharmacy, inventory and prescription products.",
+      "aliases": [
+        "druggist"
+      ]
+    },
+    {
+      "id": "privacy-officer",
+      "name": "Privacy Officer",
+      "industries": [
+        "healthcare"
+      ],
+      "roles": [
+        "legal-compliance",
+        "security"
+      ],
+      "personaType": "administrator",
+      "status": "candidate",
+      "description": "Owns patient privacy, consent and health-data compliance; use for privacy, audit and access-control products.",
+      "aliases": [
+        "HIPAA privacy officer",
+        "data protection officer"
+      ]
+    },
+    {
+      "id": "clinical-research-associate",
+      "name": "Clinical Research Associate",
+      "industries": [
+        "life-sciences"
+      ],
+      "roles": [
+        "project-manager",
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Monitors clinical trials and site compliance; use for CTMS, ePRO and trial operations.",
+      "aliases": [
+        "CRA",
+        "clinical monitor"
+      ]
+    },
+    {
+      "id": "regulatory-affairs-specialist",
+      "name": "Regulatory Affairs Specialist",
+      "industries": [
+        "life-sciences",
+        "chemicals",
+        "healthcare"
+      ],
+      "roles": [
+        "legal-compliance"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Prepares regulatory submissions and maintains compliance; use for eCTD, QMS and document control.",
+      "aliases": [
+        "regulatory affairs manager"
+      ]
+    },
+    {
+      "id": "biostatistician",
+      "name": "Biostatistician",
+      "industries": [
+        "life-sciences"
+      ],
+      "roles": [
+        "data-scientist",
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Designs statistical analyses for trials and studies; use for statistical, R and data-science products.",
+      "aliases": [
+        "statistical programmer"
+      ]
+    },
+    {
+      "id": "lab-manager",
+      "name": "Lab Manager",
+      "industries": [
+        "life-sciences",
+        "chemicals"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "administrator",
+      "status": "candidate",
+      "description": "Runs laboratory operations, samples and instruments; use for LIMS, ELN and lab operations.",
+      "aliases": [
+        "laboratory manager"
+      ]
+    },
+    {
+      "id": "credit-risk-analyst",
+      "name": "Credit Risk Analyst",
+      "industries": [
+        "banking"
+      ],
+      "roles": [
+        "data-analyst",
+        "business-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Assesses credit exposure and loan risk; use for risk, scoring and reporting products.",
+      "aliases": [
+        "credit analyst",
+        "risk analyst"
+      ]
+    },
+    {
+      "id": "relationship-manager",
+      "name": "Relationship Manager",
+      "industries": [
+        "banking"
+      ],
+      "roles": [
+        "sales",
+        "customer-success"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Manages banking clients and portfolio relationships; use for CRM and customer analytics.",
+      "aliases": [
+        "account manager",
+        "private banker"
+      ]
+    },
+    {
+      "id": "loan-officer",
+      "name": "Loan Officer",
+      "industries": [
+        "banking"
+      ],
+      "roles": [
+        "sales",
+        "accountant"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Originates and processes loans; use for lending, onboarding and credit workflow.",
+      "aliases": [
+        "credit officer",
+        "lending officer"
+      ]
+    },
+    {
+      "id": "compliance-officer",
+      "name": "Compliance Officer",
+      "industries": [
+        "banking",
+        "capital-markets",
+        "insurance"
+      ],
+      "roles": [
+        "legal-compliance"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Owns regulatory compliance, AML and controls; use for compliance, audit and reporting.",
+      "aliases": [
+        "AML officer",
+        "regulatory compliance officer"
+      ]
+    },
+    {
+      "id": "trader",
+      "name": "Trader",
+      "industries": [
+        "capital-markets"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Executes trades and manages positions; use for trading, order management and market data.",
+      "aliases": [
+        "securities trader",
+        "execution trader"
+      ]
+    },
+    {
+      "id": "portfolio-manager",
+      "name": "Portfolio Manager",
+      "industries": [
+        "capital-markets"
+      ],
+      "roles": [
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Manages portfolios and investment strategy; use for portfolio, risk and analytics.",
+      "aliases": [
+        "asset manager",
+        "fund manager"
+      ]
+    },
+    {
+      "id": "investment-analyst",
+      "name": "Investment Analyst",
+      "industries": [
+        "capital-markets"
+      ],
+      "roles": [
+        "data-analyst",
+        "business-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Researches investments and builds financial models; use for research, BI and modeling.",
+      "aliases": [
+        "equity research analyst"
+      ]
+    },
+    {
+      "id": "underwriter",
+      "name": "Underwriter",
+      "industries": [
+        "insurance"
+      ],
+      "roles": [
+        "business-analyst",
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Assesses and prices insurance risk; use for underwriting, policy and risk products.",
+      "aliases": [
+        "insurance underwriter"
+      ]
+    },
+    {
+      "id": "claims-adjuster",
+      "name": "Claims Adjuster",
+      "industries": [
+        "insurance"
+      ],
+      "roles": [
+        "customer-support",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Investigates and settles insurance claims; use for claims, workflow and customer support.",
+      "aliases": [
+        "claims handler",
+        "loss adjuster"
+      ]
+    },
+    {
+      "id": "actuary",
+      "name": "Actuary",
+      "industries": [
+        "insurance"
+      ],
+      "roles": [
+        "data-scientist",
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Models insurance risk and pricing; use for actuarial, statistical and data products.",
+      "aliases": [
+        "actuarial analyst"
+      ]
+    },
+    {
+      "id": "production-planner",
+      "name": "Production Planner",
+      "industries": [
+        "manufacturing"
+      ],
+      "roles": [
+        "operations",
+        "supply-chain"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Plans production schedules, capacity and materials; use for MES, MRP and scheduling.",
+      "aliases": [
+        "production scheduler",
+        "manufacturing planner"
+      ]
+    },
+    {
+      "id": "shop-floor-operator",
+      "name": "Shop-floor Operator",
+      "industries": [
+        "manufacturing",
+        "automotive"
+      ],
+      "roles": [],
+      "personaType": "end-user",
+      "status": "candidate",
+      "description": "Runs production equipment and records output; use for MES, HMI and shop-floor tools.",
+      "aliases": [
+        "machine operator",
+        "production operator"
+      ]
+    },
+    {
+      "id": "quality-engineer",
+      "name": "Quality Engineer",
+      "industries": [
+        "manufacturing",
+        "aerospace-defense"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Owns product and process quality, inspections and CAPA; use for QMS, SPC and quality analytics.",
+      "aliases": [
+        "quality manager",
+        "QA/QC engineer"
+      ]
+    },
+    {
+      "id": "process-engineer",
+      "name": "Process Engineer",
+      "industries": [
+        "manufacturing",
+        "chemicals"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Designs and optimizes production processes; use for process simulation, MES and batch tools.",
+      "aliases": [
+        "manufacturing engineer"
+      ]
+    },
+    {
+      "id": "maintenance-engineer",
+      "name": "Maintenance Engineer",
+      "industries": [
+        "manufacturing",
+        "energy",
+        "utilities",
+        "mining-metals"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Plans and executes equipment maintenance and reliability; use for CMMS, EAM and asset tools.",
+      "aliases": [
+        "reliability engineer",
+        "plant maintenance engineer"
+      ]
+    },
+    {
+      "id": "plant-manager",
+      "name": "Plant Manager",
+      "industries": [
+        "manufacturing",
+        "automotive",
+        "consumer-goods"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "administrator",
+      "status": "candidate",
+      "description": "Runs a plant or production site; use for operations, MES and performance management.",
+      "aliases": [
+        "factory manager",
+        "site operations manager"
+      ]
+    },
+    {
+      "id": "ehs-specialist",
+      "name": "EHS Specialist",
+      "industries": [
+        "manufacturing",
+        "chemicals",
+        "energy",
+        "utilities",
+        "mining-metals"
+      ],
+      "roles": [
+        "security",
+        "legal-compliance"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Owns environment, health and safety compliance; use for EHS, incident and audit products.",
+      "aliases": [
+        "HSE specialist",
+        "safety officer"
+      ]
+    },
+    {
+      "id": "site-manager",
+      "name": "Site Manager",
+      "industries": [
+        "construction-real-estate"
+      ],
+      "roles": [
+        "project-manager",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Runs construction sites, crews and schedules; use for project, field and site management.",
+      "aliases": [
+        "construction site manager",
+        "site supervisor"
+      ]
+    },
+    {
+      "id": "quantity-surveyor",
+      "name": "Quantity Surveyor",
+      "industries": [
+        "construction-real-estate"
+      ],
+      "roles": [
+        "accountant",
+        "procurement"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Estimates and controls construction cost; use for estimating, cost and procurement.",
+      "aliases": [
+        "cost estimator",
+        "cost consultant"
+      ]
+    },
+    {
+      "id": "property-manager",
+      "name": "Property Manager",
+      "industries": [
+        "construction-real-estate"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Operates buildings, leases and facilities; use for property, maintenance and tenant products.",
+      "aliases": [
+        "facilities manager",
+        "real estate manager"
+      ]
+    },
+    {
+      "id": "nonprofit-program-manager",
+      "name": "Nonprofit Program Manager",
+      "industries": [
+        "nonprofit"
+      ],
+      "roles": [
+        "project-manager",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Runs nonprofit programs and outcomes; use for program, case and grant management.",
+      "aliases": [
+        "program manager"
+      ]
+    },
+    {
+      "id": "fundraiser",
+      "name": "Fundraiser",
+      "industries": [
+        "nonprofit"
+      ],
+      "roles": [
+        "marketing",
+        "sales"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Runs campaigns, donors and grants; use for CRM, fundraising and marketing.",
+      "aliases": [
+        "development officer",
+        "grant writer"
+      ]
+    },
+    {
+      "id": "volunteer-coordinator",
+      "name": "Volunteer Coordinator",
+      "industries": [
+        "nonprofit"
+      ],
+      "roles": [
+        "hr",
+        "administrative"
+      ],
+      "personaType": "administrator",
+      "status": "candidate",
+      "description": "Recruits and schedules volunteers; use for volunteer, HR and scheduling tools.",
+      "aliases": [
+        "volunteer manager"
+      ]
+    },
+    {
+      "id": "grant-manager",
+      "name": "Grant Manager",
+      "industries": [
+        "nonprofit",
+        "public-sector"
+      ],
+      "roles": [
+        "accountant",
+        "legal-compliance"
+      ],
+      "personaType": "administrator",
+      "status": "candidate",
+      "description": "Manages grants, budgets and compliance; use for grant, finance and reporting.",
+      "aliases": [
+        "grants administrator"
+      ]
+    },
+    {
+      "id": "energy-trader",
+      "name": "Energy Trader",
+      "industries": [
+        "energy"
+      ],
+      "roles": [
+        "sales",
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Trades energy commodities and manages positions; use for trading, risk and market data.",
+      "aliases": [
+        "power trader"
+      ]
+    },
+    {
+      "id": "asset-manager",
+      "name": "Asset Manager",
+      "industries": [
+        "energy",
+        "utilities",
+        "mining-metals"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Manages physical assets and maintenance plans; use for EAM, CMMS and asset analytics.",
+      "aliases": [
+        "plant asset manager"
+      ]
+    },
+    {
+      "id": "field-technician",
+      "name": "Field Technician",
+      "industries": [
+        "energy",
+        "utilities",
+        "mining-metals"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Installs and services equipment in the field; use for field service, mobile and scheduling.",
+      "aliases": [
+        "field service technician"
+      ]
+    },
+    {
+      "id": "systems-engineer",
+      "name": "Systems Engineer",
+      "industries": [
+        "aerospace-defense"
+      ],
+      "roles": [
+        "architect",
+        "developer"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Designs and integrates complex aerospace or defense systems; use for MBSE, PLM and requirements.",
+      "aliases": [
+        "aerospace systems engineer"
+      ]
+    },
+    {
+      "id": "export-control-officer",
+      "name": "Export Control Officer",
+      "industries": [
+        "aerospace-defense"
+      ],
+      "roles": [
+        "legal-compliance"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Owns ITAR/EAR and trade compliance; use for compliance, screening and document control.",
+      "aliases": [
+        "ITAR compliance officer",
+        "trade compliance officer"
+      ]
+    },
+    {
+      "id": "lab-chemist",
+      "name": "Lab Chemist",
+      "industries": [
+        "chemicals"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Runs chemical analysis and lab experiments; use for LIMS, ELN and lab tools.",
+      "aliases": [
+        "analytical chemist",
+        "chemist"
+      ]
+    },
+    {
+      "id": "agronomist",
+      "name": "Agronomist",
+      "industries": [
+        "agribusiness"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Advises on crops, soil and yields; use for farm, agronomy and precision-ag products.",
+      "aliases": [
+        "crop advisor",
+        "agronomy specialist"
+      ]
+    },
+    {
+      "id": "farm-manager",
+      "name": "Farm Manager",
+      "industries": [
+        "agribusiness"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "administrator",
+      "status": "candidate",
+      "description": "Runs farm operations, labor and budgets; use for farm management and operations.",
+      "aliases": [
+        "farm operations manager"
+      ]
+    },
+    {
+      "id": "precision-ag-specialist",
+      "name": "Precision Agriculture Specialist",
+      "industries": [
+        "agribusiness"
+      ],
+      "roles": [
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "candidate",
+      "description": "Uses sensor and field data to optimize inputs; use for precision-ag, GIS and analytics.",
+      "aliases": [
+        "precision ag specialist"
+      ]
+    },
+    {
+      "id": "software-consultant",
+      "name": "Software Consultant",
+      "industries": [
+        "software-it-services"
+      ],
+      "roles": [
+        "business-analyst",
+        "developer"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Advises clients on software selection and implementation; use for consulting, integration and low-code.",
+      "aliases": [
+        "IT consultant"
+      ]
+    },
+    {
+      "id": "solutions-architect",
+      "name": "Solutions Architect",
+      "industries": [
+        "software-it-services"
+      ],
+      "roles": [
+        "architect",
+        "sales"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Designs customer solutions and pre-sales architecture; use for architecture, API and integration.",
+      "aliases": [
+        "pre-sales architect"
+      ]
+    },
+    {
+      "id": "hardware-engineer",
+      "name": "Hardware Engineer",
+      "industries": [
+        "high-tech"
+      ],
+      "roles": [],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Designs electronics and hardware products; use for EDA, PLM and hardware engineering.",
+      "aliases": [
+        "electronics engineer"
+      ]
+    },
+    {
+      "id": "supply-chain-manager",
+      "name": "Supply Chain Manager",
+      "industries": [
+        "high-tech",
+        "consumer-goods",
+        "automotive"
+      ],
+      "roles": [
+        "supply-chain",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Plans and optimizes end-to-end supply chains; use for SCM, planning and logistics.",
+      "aliases": [
+        "supply chain planner"
+      ]
+    },
+    {
+      "id": "network-engineer",
+      "name": "Network Engineer",
+      "industries": [
+        "communications"
+      ],
+      "roles": [
+        "sysadmin",
+        "devops"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Designs and operates telecom or enterprise networks; use for network, monitoring and automation.",
+      "aliases": [
+        "telecom network engineer"
+      ]
+    },
+    {
+      "id": "noc-operator",
+      "name": "NOC Operator",
+      "industries": [
+        "communications"
+      ],
+      "roles": [
+        "sysadmin",
+        "devops"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Monitors networks and handles incidents; use for NOC, monitoring and alerting.",
+      "aliases": [
+        "network operations center operator"
+      ]
+    },
+    {
+      "id": "consultant",
+      "name": "Consultant",
+      "industries": [
+        "professional-services"
+      ],
+      "roles": [
+        "business-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Advises clients on business or technology problems; use for consulting and professional services.",
+      "aliases": [
+        "management consultant",
+        "advisor"
+      ]
+    },
+    {
+      "id": "engagement-manager",
+      "name": "Engagement Manager",
+      "industries": [
+        "professional-services"
+      ],
+      "roles": [
+        "project-manager",
+        "sales"
+      ],
+      "personaType": "administrator",
+      "status": "draft",
+      "description": "Runs client engagements, scope and delivery; use for PSA, project and CRM.",
+      "aliases": [
+        "client engagement manager"
+      ]
+    },
+    {
+      "id": "store-manager",
+      "name": "Store Manager",
+      "industries": [
+        "retail"
+      ],
+      "roles": [
+        "operations",
+        "sales"
+      ],
+      "personaType": "administrator",
+      "status": "draft",
+      "description": "Runs a retail store, staff and sales; use for POS, retail and operations.",
+      "aliases": [
+        "retail store manager",
+        "branch manager"
+      ]
+    },
+    {
+      "id": "retail-buyer",
+      "name": "Retail Buyer",
+      "industries": [
+        "retail",
+        "wholesale-distribution"
+      ],
+      "roles": [
+        "procurement",
+        "sales"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Selects and buys merchandise for resale; use for procurement, PIM and retail.",
+      "aliases": [
+        "category buyer",
+        "merchandise buyer"
+      ]
+    },
+    {
+      "id": "purchasing-manager",
+      "name": "Purchasing Manager",
+      "industries": [
+        "wholesale-distribution",
+        "retail"
+      ],
+      "roles": [
+        "procurement"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Runs purchasing, suppliers and contracts; use for procurement and sourcing.",
+      "aliases": [
+        "wholesale buyer"
+      ]
+    },
+    {
+      "id": "warehouse-supervisor",
+      "name": "Warehouse Supervisor",
+      "industries": [
+        "wholesale-distribution"
+      ],
+      "roles": [
+        "supply-chain",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Runs warehouse receiving, picking and inventory; use for WMS and logistics.",
+      "aliases": [
+        "warehouse manager"
+      ]
+    },
+    {
+      "id": "front-desk-agent",
+      "name": "Front Desk Agent",
+      "industries": [
+        "hospitality",
+        "travel"
+      ],
+      "roles": [
+        "customer-support"
+      ],
+      "personaType": "end-user",
+      "status": "draft",
+      "description": "Checks guests in and handles requests; use for PMS, booking and support.",
+      "aliases": [
+        "receptionist",
+        "front office agent"
+      ]
+    },
+    {
+      "id": "revenue-manager",
+      "name": "Revenue Manager",
+      "industries": [
+        "hospitality",
+        "travel"
+      ],
+      "roles": [
+        "data-analyst",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Optimizes room rates and demand; use for RMS, BI and pricing.",
+      "aliases": [
+        "hotel revenue manager"
+      ]
+    },
+    {
+      "id": "travel-agent",
+      "name": "Travel Agent",
+      "industries": [
+        "travel"
+      ],
+      "roles": [
+        "sales",
+        "customer-support"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Books and manages travel itineraries; use for booking, CRM and support.",
+      "aliases": [
+        "travel consultant"
+      ]
+    },
+    {
+      "id": "dispatcher",
+      "name": "Dispatcher",
+      "industries": [
+        "transportation"
+      ],
+      "roles": [
+        "supply-chain",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Assigns vehicles, routes and loads; use for TMS, dispatch and tracking.",
+      "aliases": [
+        "fleet dispatcher",
+        "logistics dispatcher"
+      ]
+    },
+    {
+      "id": "fleet-manager",
+      "name": "Fleet Manager",
+      "industries": [
+        "transportation"
+      ],
+      "roles": [
+        "operations",
+        "supply-chain"
+      ],
+      "personaType": "administrator",
+      "status": "draft",
+      "description": "Runs fleet assets, maintenance and drivers; use for fleet, telematics and operations.",
+      "aliases": [
+        "fleet operations manager"
+      ]
+    },
+    {
+      "id": "brand-manager",
+      "name": "Brand Manager",
+      "industries": [
+        "consumer-goods"
+      ],
+      "roles": [
+        "marketing"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Owns brand positioning and campaigns; use for marketing, DAM and analytics.",
+      "aliases": [
+        "product brand manager"
+      ]
+    },
+    {
+      "id": "demand-planner",
+      "name": "Demand Planner",
+      "industries": [
+        "consumer-goods",
+        "retail",
+        "wholesale-distribution"
+      ],
+      "roles": [
+        "supply-chain",
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Forecasts demand and plans inventory; use for demand planning, SCM and BI.",
+      "aliases": [
+        "demand planning analyst"
+      ]
+    },
+    {
+      "id": "dealer-manager",
+      "name": "Dealer Manager",
+      "industries": [
+        "automotive"
+      ],
+      "roles": [
+        "sales",
+        "operations"
+      ],
+      "personaType": "administrator",
+      "status": "draft",
+      "description": "Runs a dealership, sales and service; use for DMS, CRM and operations.",
+      "aliases": [
+        "dealership manager"
+      ]
+    },
+    {
+      "id": "service-advisor",
+      "name": "Service Advisor",
+      "industries": [
+        "automotive"
+      ],
+      "roles": [
+        "customer-support",
+        "sales"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Handles vehicle service intake and customer updates; use for DMS, service and support.",
+      "aliases": [
+        "service writer"
+      ]
+    },
+    {
+      "id": "journalist",
+      "name": "Journalist",
+      "industries": [
+        "media-entertainment"
+      ],
+      "roles": [
+        "content-editor"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Researches and publishes news and stories; use for CMS, publishing and research.",
+      "aliases": [
+        "reporter",
+        "correspondent"
+      ]
+    },
+    {
+      "id": "media-producer",
+      "name": "Media Producer",
+      "industries": [
+        "media-entertainment"
+      ],
+      "roles": [
+        "project-manager",
+        "content-editor"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Plans and produces media content; use for production, DAM and project tools.",
+      "aliases": [
+        "content producer"
+      ]
+    },
+    {
+      "id": "geologist",
+      "name": "Geologist",
+      "industries": [
+        "mining-metals"
+      ],
+      "roles": [
+        "data-analyst"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Analyzes geological data and reserves; use for GIS, mining and data products.",
+      "aliases": [
+        "mining geologist"
+      ]
+    },
+    {
+      "id": "mine-manager",
+      "name": "Mine Manager",
+      "industries": [
+        "mining-metals"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "administrator",
+      "status": "draft",
+      "description": "Runs mine operations, safety and production; use for mining, EHS and operations.",
+      "aliases": [
+        "mining operations manager"
+      ]
+    },
+    {
+      "id": "grid-operator",
+      "name": "Grid Operator",
+      "industries": [
+        "utilities",
+        "energy"
+      ],
+      "roles": [
+        "operations"
+      ],
+      "personaType": "practitioner",
+      "status": "draft",
+      "description": "Monitors and balances power grids; use for SCADA, EMS and operations.",
+      "aliases": [
+        "control room operator"
+      ]
+    }
+  ]
+}

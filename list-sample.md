@@ -1,73 +1,94 @@
-ProductTitle
-Odoo 20 Community Edition on AWS - Backups and Upgrades
-ShortDescription
-Deploy Odoo 20 Community Edition on AWS from the official release, installed in
-your own account. The database, uploaded files, HTTPS and nightly backups are
-ready before you sign in, and everything sits on storage you control. You reach
-a working Odoo login screen in about [N] minutes from a browser — no SSH and no
-default password.
+# Odoo on Azure — listing copy
 
-Odoo 18 and 19 are still inside Odoo's support window; 17 has left it, so new
-installations start on 20. Runs on any 64-bit x86 or Arm instance with at least
-[2 vCPU, 8 GB memory and 50 GB disk]. Business-day support with a 24-hour
-response target and a published escalation path.
-Highlights
-1. Kept current, not just packaged.
-The image is rebuilt on a published schedule, every release is dated, and upgrading a running installation follows written steps with rollback.
-2. Your data, your database.
-Run PostgreSQL on the instance, or point Odoo at your own Amazon RDS. Uploaded files sit on a separate disk, and the backup has been restored in testing — not just switched on.
-3. Your implementer can work as usual.
-Odoo's own tools, add-ons and file layout are unchanged, so existing runbooks and custom modules carry over. Day-to-day operation needs no SSH, and support is answered by people who work with Odoo every day.
-LongDescription
-Who it's for
-Odoo is an open-source ERP and CRM platform covering sales, inventory, purchasing, invoicing, manufacturing, projects, point of sale, ecommerce and website. This image is for small and mid-sized teams that want it running in their own AWS account without building the stack from scratch.
-Odoo partners and in-house IT teams that need an installation their own modules, runbooks and upgrade habits still fit.
-Teams that already keep their database on Amazon RDS, or already have security, backup and access policies the instance has to slot into.
-What is included
-Odoo 20 Community Edition, installed from Odoo's official release, with PostgreSQL [16.x], Nginx, Docker and the Websoft9 Console.
-Odoo runs as a Docker Compose stack and does not depend on the Console: stopping the Console does not stop Odoo. The Console handles domain binding and certificates, backups, monitoring and upgrades. You can also manage the stack with Docker Compose directly.
-What you pay for
-This offer provides the Community Edition only. It does not include Odoo Enterprise modules or any paid Odoo app.
-The software fee is [$X per hour or $Y per month per server] and covers the Console, the operations toolset, and business-day support with a 24-hour response target. AWS infrastructure charges are billed separately by AWS. Trial: [N days], ending on [date], with no automatic charge without notice.
-Getting started
-Most teams are looking at a working Odoo login screen within [N] minutes of launch.
-1. Launch the AMI with a key pair you control.
-2. Open https://[ip]/ in a browser and create the administrator account on the first visit. There is no default password and nothing to install first. Until a domain is bound, the certificate is self-signed, so your browser warns once — this is expected.
-3. To use your own domain, add a DNS record pointing at the instance and enter the domain in the Console; the certificate is issued and renewed automatically. If you already run a load balancer, terminate TLS there instead — the Console is one option, not a requirement.
-No SSH is needed for any of this.
-One thing to set up before going live: an SMTP provider for outgoing email. Odoo's notifications and scheduled actions depend on it.
-Where your data lives
-You choose where the database runs: on the instance, or on an Amazon RDS instance you already own — the guide covers what to change. Uploaded files always sit on a separate disk in your AWS account.
-With RDS, database backups are handled by RDS; uploaded files still need their own backup, and the two must be captured at the same point in time to restore cleanly. On the instance, backups run [nightly] and are kept for [N] days. Last full restore test: [date]; the steps are in the image guide.
-Updates and upgrades
-Last rebuild: [date]. New versions ship [monthly], and within [5] business days of a critical security fix.
-Running servers are not patched in place. You either launch the current version and migrate, or follow the in-place steps, with a snapshot to roll back to. Custom add-ons keep their standard location and survive the upgrade.
-Major-version upgrades: [18 → 19 → 20 tested on date / handled through Odoo's official upgrade service].
-Component versions for each image release are listed in the image guide.
-Security
-Built on [Ubuntu 24.04 LTS] from the official release, with only the required services exposed, key-only SSH, no shared passwords, and automatic security updates.
-Every release is scanned with [Amazon Inspector] before publication. Last scan: [date]; summary at [link]. The image works with AWS's own tools — Systems Manager, Inspector and GuardDuty — with no extra agent to install.
-Support
-Email [address] or open a ticket in the Websoft9 Console; the instance ID is attached automatically. Hours: [business days, 09:00–18:00 UTC+8, excluding public holidays].
-Response targets: service down or data loss — [8] business hours; major function broken — [1] business day; how-to questions — [2] business days; security reports — [1] business day.
-Covered: launch and first login, bundled components, upgrade guidance, defect triage. Not covered: custom development, third-party modules, and changes outside the instance. If a ticket goes unanswered, reply ESCALATE and it moves to the on-call engineer.
-Trademark statement
-Generated from vendor.json → trademarkStatement. Do not write separately.
-SearchKeywords
-Odoo, Odoo 20, Odoo Community, ERP, open source ERP, CRM,
-accounting, invoicing, inventory, purchasing, manufacturing,
-point of sale, ecommerce, self-hosted ERP, AWS ERP
-15 items, ~180 characters.
-SupportDescription
-Documentation: https://support.websoft9.com/en/docs/odoo
-Email: help@websoft9.com
-Console: open a ticket from the Websoft9 Console; the instance ID is attached automatically.
-Hours: business days, 09:00-18:00 UTC+8, excluding public holidays.
+*Field limits, rendering rules and review requirements:
+[`specs/azure-vm-draft.md`](specs/azure-vm-draft.md).*
 
-Response targets: service down or data loss 8 business hours; major function broken
-1 business day; how-to 2 business days; security reports 1 business day.
+## Name
 
-Covered: launch and first login, bundled components, upgrade guidance, defect triage.
-Not covered: custom development, third-party modules, changes outside the instance.
-Escalation: reply ESCALATE; a service-down ticket without a workaround after 2 business
-days goes to the on-call engineer.
+Odoo on Azure - Self-Hosted ERP, Ready in Minutes
+
+## Search results summary
+
+Set up Odoo 20 Community Edition from the browser with optional SSH; manage HTTPS, backups and monitoring in a web console, with SLA-backed support.
+
+## Short description
+
+Pre-configured, customizable, secure, one-click to deploy Odoo 20 Community Edition from the browser with optional SSH; manage HTTPS, backups and monitoring in a web console, with SLA-backed support.
+
+## Description
+
+Odoo is an open-source ERP and CRM platform covering sales, inventory, purchasing, invoicing, manufacturing, projects, point of sale, e-commerce and website. This ready-to-deploy Azure image runs Odoo Community on a VM in your own subscription — regularly updated, hardened, and built for production. Operate it from the Web Console or from CLI, whichever your team prefers.
+
+### Why it stays yours
+
+- Stock Odoo Community: pure upstream release, unmodified core, standard addons paths.
+- Your database, your data: bundled PostgreSQL or your own managed instance; database and filestore stay in your account.
+- Upgrade on your schedule: every release is versioned and dated, with documented upgrade and rollback steps.
+- No Console dependency: Odoo runs as a plain Docker Compose stack, so stopping the Console does not stop Odoo.
+- Bring your own tools: your modules, AI agents and automation connect through standard interfaces, scoped to what you allow.
+
+#### What's included
+
+- Odoo 20 Community, from the upstream release.
+- PostgreSQL on the same VM; you can point Odoo at a managed instance instead.
+- Nginx, Docker Engine and Docker Compose.
+- Websoft9 Console for lifecycle operations — optional.
+- Updates and new releases are included in the subscription.
+
+Not included: Odoo Enterprise (paid edition) and third-party paid modules.
+
+
+#### Usage instructions
+
+1. Launch the instance and note its public IP.
+2. Open http://<public-ip>:9000 and finish the setup wizard.
+3. Initialize Odoo in the Websoft9 Console — it creates the database and shows the app URL.
+
+#### Where your data lives
+
+The database runs on the VM, or on Azure Database for PostgreSQL if you already have it; the guide covers the change. Uploaded files sit on a separate managed disk in your subscription.
+
+With a managed database, Azure handles database backups; uploaded files still need their own, and both must be captured at the same point in time. On the VM, backups run [nightly], kept for [N] days. Last full restore test: [date].
+
+#### Updates and upgrades
+
+Last rebuild [date]. New versions ship [monthly], and within [5] business days of a critical security fix. Running VMs are not patched in place:
+
+- deploy the current version and migrate, or
+- follow the in-place steps, with a snapshot to roll back to.
+
+Major versions: [18 → 19 → 20 tested on date / through Odoo's official upgrade service]. The same image and patch cadence apply on AWS; versions per release are in the image guide.
+
+#### Security
+
+- Built on Canonical's official Ubuntu [24.04]; every component from its own upstream release; nothing copied from a third-party image.
+- No shared or default credential ships in the image. You set the administrator account and SSH key (or password) at deployment, so there is no shared default login.
+- The default admin account is not root, root login over SSH is refused, and build-time keys and logs are removed.
+- Odoo uses its own database user, not the superuser. Uploaded files sit outside the web root; the database listens locally unless you point Odoo at a managed database.
+- Every release is scanned before publication (last scan [date]); works with Defender for Cloud and Azure Monitor, no extra agent.
+
+#### Support
+
+Email [address] or open a Console ticket; the VM resource ID is attached automatically. [Business days, 09:00–18:00 UTC+8].
+
+- Service down or data loss: [8] business hours
+- Major function broken: [1] business day
+- How-to: [2] business days
+- Security reports: [1] business day
+
+Covers the image, first login, bundled components and upgrades. Not covered: custom development, third-party modules, changes outside the VM. Reply ESCALATE if a ticket goes unanswered.
+
+
+Free 24/7 support
+
+Free 24/7 support, maintenance and updates are included with every deployment.
+
+Disclaimer
+
+Nextcloud is open source under the GNU Affero General Public License v3. This offer is not affiliated with, endorsed by, or sponsored by Nextcloud GmbH, the Nextcloud project or any third party. The software is provided "as is" without warranty, and you must comply with the license. Free 24/7 support is provided by WIEWAVE (the publisher), not the upstream project.
+
+## Highlights (Optional)
+
+- Kept current, not just packaged. Rebuilt on a published schedule, every release dated; upgrades follow written steps with rollback.
+- Your data, your database. PostgreSQL on the VM or on Azure Database for PostgreSQL; uploaded files on a separate managed disk; backups restore-tested.
+- Your implementer can work as usual. Odoo's tools, add-ons and file layout unchanged; no SSH for daily use; support from people who work with Odoo.

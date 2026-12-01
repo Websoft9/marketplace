@@ -78,6 +78,52 @@ copies them only under the user's explicit request and keeps private data in
 memory; it never writes contact details or subscription IDs to repository or
 local payload files.
 
+## Listing field contract
+
+`cli/azure_draft.py` declares the English VM listing field map in
+`LISTING_FIELDS`, the Azure counterpart of the AWS adapter's `FIELD_SPECS`.
+`validate_listing` enforces it for authored copy and for stored drafts, so a
+per-product copy file does not need to repeat limits or rules.
+
+| Authored key | Partner Center / API field | Limit | Rendered as |
+| --- | --- | --- | --- |
+| `name` | `title` | 200 characters, no emoji | Offer title |
+| `searchResultsSummary` | `searchResultSummary` | 150 | Search result line |
+| `shortDescription` | `shortDescription` | 256 | One paragraph on the details page |
+| `descriptionSections` | `description` | 5,000 including HTML | `<h3>`, `<p>`, `<ul><li>` |
+| `usefulLinks` | `generalLinks` | — | Link list |
+| `privacyPolicyUrl` | `privacyPolicyLink` | HTTPS URL | Separate field |
+| `supportWebsite` | `globalSupportWebsite` | HTTPS URL | Separate field |
+
+Sources: the VM Offer listing page fixes Name at 200 characters or fewer and
+forbids emojis; the `2026-11-01` listing schema enforces only `title` ≤ 200 and
+leaves the other description strings unbounded. The 150 / 256 / 5,000 limits
+are the Microsoft Marketplace listing limits for the search summary, short and
+long description, not values that the VM-specific schema restates.
+Confirm them in Partner Center before submitting, because the VM page itself
+does not repeat them. The description HTML follows Microsoft's supported tag
+list, with `h3` for section headings, `p` for text and `ul`/`li` for lists.
+
+Consequences of that field map, implemented by the adapter instead of restated
+in each copy file:
+
+- There are no Highlights, Keywords or free-text support fields. Feature
+  callouts belong in a Description section, discovery uses title, search
+  summary and categories, and support text lives in the Description plus the
+  support website.
+- The description is assembled from sections; source text is HTML-escaped.
+  The renderer emits only the supported tags above. Microsoft also supports
+  ordered lists and inline formatting, but the renderer does not emit them, so
+  authored Markdown would reach the page as literal text.
+- `validate_listing` (called by `validate_payload`) rejects unsupported tags,
+  over-limit or empty fields, emoji in the title, and links that are not
+  unsigned HTTPS URLs.
+
+Copy review is not machine-checkable. Bracketed values such as `[N]` or
+`[$X per core per hour]` are unfilled inputs, and every factual claim must be
+confirmed before submission. Delete a sentence that is not true rather than
+softening it. The Azure template records outstanding claims in `reviewNotes`.
+
 ## Commands
 
 ```sh
@@ -315,6 +361,7 @@ to their original field hashes. The new receipt again separates saved fields
 
 - https://learn.microsoft.com/en-us/partner-center/marketplace-offers/product-ingestion-api
 - https://learn.microsoft.com/en-us/partner-center/marketplace-offers/azure-vm-offer-listing
+- https://learn.microsoft.com/en-us/partner-center/marketplace-offers/supported-html-tags
 - https://schema.mp.microsoft.com/schema/product/2026-11-01
 - https://schema.mp.microsoft.com/schema/listing/2026-11-01
 - https://schema.mp.microsoft.com/schema/configure/2026-11-01

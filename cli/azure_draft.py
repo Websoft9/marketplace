@@ -21,6 +21,24 @@ OFFER_ID = re.compile(r"[a-z0-9]{8}")
 JOB_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 PLATFORM = "azure-vmlab"
 
+# English VM listing field map, the Azure counterpart of the AWS adapter's
+# FIELD_SPECS. Partner Center fixes the title at 200 characters and forbids
+# emoji; the 2026-11-01 listing schema constrains only title. 150/256/5,000 are
+# the Marketplace listing limits for the search summary, short and long
+# description, not values in the VM-specific schema.
+LISTING_FIELDS = {
+    "title": {"max": 200, "noEmoji": True},
+    "searchResultSummary": {"max": 150},
+    "shortDescription": {"max": 256},
+    "description": {"max": 5000},
+}
+# The renderer emits only these block tags. Azure also supports b/i/br/ol, but
+# authored copy stays inside the rendered set so unsupported markup is caught
+# locally instead of reaching the page as literal text.
+DESCRIPTION_TAGS = {"h3", "p", "ul", "li"}
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\uFE0F]")
+HTML_TAG = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)")
+
 
 def schema(kind):
     return f"{SCHEMA_BASE}{kind}/{azure.API_VERSION}"
@@ -140,11 +158,22 @@ def validate_payload(payload):
         raise ValueError("invalid new English VM listing")
     if not isinstance(product["alias"], str) or not 1 <= len(product["alias"]) <= 120:
         raise ValueError("product alias must contain 1–120 characters")
-    for field in ("title", "searchResultSummary", "shortDescription", "description"):
-        if not isinstance(listing[field], str) or not listing[field].strip():
+    validate_listing(listing)
+
+
+def validate_listing(listing):
+    """Apply the VM listing field map, rendering and link contract."""
+    for field, spec in LISTING_FIELDS.items():
+        value = listing.get(field)
+        if not isinstance(value, str) or not value.strip():
             raise ValueError(f"listing.{field} must be non-empty text")
-    if len(listing["title"]) > 200:
-        raise ValueError("listing.title exceeds 200 characters")
+        if len(value) > spec["max"]:
+            raise ValueError(f"listing.{field} exceeds {spec['max']} characters")
+        if spec.get("noEmoji") and EMOJI.search(value):
+            raise ValueError(f"listing.{field} must not contain emoji")
+    unsupported = {tag.casefold() for tag in HTML_TAG.findall(listing["description"])} - DESCRIPTION_TAGS
+    if unsupported:
+        raise ValueError("listing.description contains unsupported HTML: " + ", ".join(sorted(unsupported)))
     for field in ("privacyPolicyLink", "globalSupportWebsite"):
         validate_url(listing[field])
     for link in listing["generalLinks"]:

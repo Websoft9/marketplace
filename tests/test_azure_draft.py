@@ -97,6 +97,23 @@ class AzureDraftTests(unittest.TestCase):
         self.assertNotIn("PostgreSQL", description)
         self.assertNotIn("<h3>Use Cases</h3>", description)
 
+    def test_listing_field_contract(self):
+        for field, maximum in (("title", 200), ("searchResultSummary", 150),
+                               ("shortDescription", 256), ("description", 5000)):
+            with self.subTest(field=field):
+                payload = service.build(ITEM, "test1234")
+                payload["resources"][1][field] = "x" * (maximum + 1)
+                with self.assertRaisesRegex(ValueError, field):
+                    service.validate_payload(payload)
+        payload = service.build(ITEM, "test1234")
+        payload["resources"][1]["description"] = "<p>text</p><script>unsafe</script>"
+        with self.assertRaisesRegex(ValueError, "unsupported HTML: script"):
+            service.validate_payload(payload)
+        payload = service.build(ITEM, "test1234")
+        payload["resources"][1]["title"] = "Activepieces \U0001F680"
+        with self.assertRaisesRegex(ValueError, "emoji"):
+            service.validate_payload(payload)
+
     def test_list_items_escape_source_html(self):
         with tempfile.TemporaryDirectory() as tmp:
             template = json.loads(service.TEMPLATE.read_text())

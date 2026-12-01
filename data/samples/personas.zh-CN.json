@@ -1,0 +1,310 @@
+{
+  "teacher": {
+    "name": "教师",
+    "description": "设计课程、授课并评估学习者的教育工作者；适用于 LMS、在线课堂和课程制作类产品。"
+  },
+  "student": {
+    "name": "学生",
+    "description": "学习课程、测评和学习资源的使用者；仅用于教育类产品，不作为泛化的“初学者”标签。"
+  },
+  "researcher": {
+    "name": "研究人员",
+    "description": "开展实验并分析数据的学术或产业研究人员；适用于科研数据、实验室和分析类产品。"
+  },
+  "education-administrator": {
+    "name": "教育管理者",
+    "description": "负责教学项目、招生、排课或学生服务；适用于 SIS、行政和校园运营。"
+  },
+  "instructional-designer": {
+    "name": "课程设计师",
+    "description": "设计课程体系、学习路径和教学材料；适用于课程制作、LMS 和测评工具。"
+  },
+  "policy-analyst": {
+    "name": "政策分析师",
+    "description": "研究、建模和评估公共政策；适用于开放数据、BI、证据和监管分析。"
+  },
+  "case-worker": {
+    "name": "案件/服务专员",
+    "description": "管理市民或客户案件与服务交付；适用于案件管理、社会服务和流程类产品。"
+  },
+  "public-administrator": {
+    "name": "公共管理者",
+    "description": "负责公共机构、部门或项目；适用于行政、运营和报表。"
+  },
+  "communications-officer": {
+    "name": "传播/宣传官员",
+    "description": "负责公共事务、媒体和市民沟通；适用于 CMS、活动和发布类产品。"
+  },
+  "procurement-officer": {
+    "name": "采购官员",
+    "description": "负责公共招标、合同和供应商管理；适用于采购和寻源产品。"
+  },
+  "physician": {
+    "name": "医生",
+    "description": "诊断和治疗患者；适用于 EHR、临床流程和远程医疗。"
+  },
+  "nurse": {
+    "name": "护士",
+    "description": "提供患者护理并协调病区流程；适用于临床、排班和护理产品。"
+  },
+  "pharmacist": {
+    "name": "药剂师",
+    "description": "调配和管理药品；适用于药房、库存和处方产品。"
+  },
+  "privacy-officer": {
+    "name": "隐私官",
+    "description": "负责患者隐私、同意和健康数据合规；适用于隐私、审计和访问控制。"
+  },
+  "clinical-research-associate": {
+    "name": "临床研究监查员",
+    "description": "监查临床试验和站点合规；适用于 CTMS、ePRO 和试验运营。"
+  },
+  "regulatory-affairs-specialist": {
+    "name": "法规事务专员",
+    "description": "准备监管申报并维护合规；适用于 eCTD、QMS 和文档控制。"
+  },
+  "biostatistician": {
+    "name": "生物统计师",
+    "description": "为试验和研究设计统计分析；适用于统计、R 和数据科学产品。"
+  },
+  "lab-manager": {
+    "name": "实验室经理",
+    "description": "负责实验室运营、样本和仪器；适用于 LIMS、ELN 和实验室运营。"
+  },
+  "credit-risk-analyst": {
+    "name": "信用风险分析师",
+    "description": "评估信用敞口和贷款风险；适用于风险、评分和报表产品。"
+  },
+  "relationship-manager": {
+    "name": "客户关系经理",
+    "description": "管理银行客户和组合关系；适用于 CRM 和客户分析。"
+  },
+  "loan-officer": {
+    "name": "信贷专员",
+    "description": "受理和处理贷款；适用于信贷、开户和信用流程。"
+  },
+  "compliance-officer": {
+    "name": "合规官",
+    "description": "负责监管合规、反洗钱和控制；适用于合规、审计和报表。"
+  },
+  "trader": {
+    "name": "交易员",
+    "description": "执行交易并管理头寸；适用于交易、订单管理和行情数据。"
+  },
+  "portfolio-manager": {
+    "name": "投资组合经理",
+    "description": "管理投资组合和投资策略；适用于组合、风险和分析。"
+  },
+  "investment-analyst": {
+    "name": "投资分析师",
+    "description": "研究投资标的并建立财务模型；适用于研究、BI 和建模。"
+  },
+  "underwriter": {
+    "name": "核保师",
+    "description": "评估保险风险并定价；适用于核保、保单和风险产品。"
+  },
+  "claims-adjuster": {
+    "name": "理赔专员",
+    "description": "调查并处理保险理赔；适用于理赔、流程和客服。"
+  },
+  "actuary": {
+    "name": "精算师",
+    "description": "为保险风险和定价建模；适用于精算、统计和数据产品。"
+  },
+  "production-planner": {
+    "name": "生产计划员",
+    "description": "制定生产排程、产能和物料计划；适用于 MES、MRP 和排程。"
+  },
+  "shop-floor-operator": {
+    "name": "一线操作员",
+    "description": "操作生产设备并记录产量；适用于 MES、HMI 和车间工具。"
+  },
+  "quality-engineer": {
+    "name": "质量工程师",
+    "description": "负责产品和过程质量、检验和 CAPA；适用于 QMS、SPC 和质量分析。"
+  },
+  "process-engineer": {
+    "name": "工艺工程师",
+    "description": "设计和优化生产工艺；适用于工艺仿真、MES 和批次工具。"
+  },
+  "maintenance-engineer": {
+    "name": "维修工程师",
+    "description": "规划和执行设备维护与可靠性；适用于 CMMS、EAM 和资产工具。"
+  },
+  "plant-manager": {
+    "name": "工厂经理",
+    "description": "负责工厂或生产现场；适用于运营、MES 和绩效管理。"
+  },
+  "ehs-specialist": {
+    "name": "EHS 专员",
+    "description": "负责环境、健康和安全合规；适用于 EHS、事故和审计产品。"
+  },
+  "site-manager": {
+    "name": "现场经理",
+    "description": "负责施工现场、班组和进度；适用于项目、现场和工地管理。"
+  },
+  "quantity-surveyor": {
+    "name": "工料测量师",
+    "description": "估算和控制建造成本；适用于估算、成本和采购。"
+  },
+  "property-manager": {
+    "name": "物业经理",
+    "description": "运营楼宇、租赁和设施；适用于物业、维护和租户产品。"
+  },
+  "nonprofit-program-manager": {
+    "name": "公益项目负责人",
+    "description": "负责公益项目和成果；适用于项目、个案和资助管理。"
+  },
+  "fundraiser": {
+    "name": "筹款专员",
+    "description": "负责活动、捐赠者和资助；适用于 CRM、筹款和营销。"
+  },
+  "volunteer-coordinator": {
+    "name": "志愿者协调员",
+    "description": "招募和安排志愿者；适用于志愿者、人事和排班工具。"
+  },
+  "grant-manager": {
+    "name": "资助项目管理员",
+    "description": "管理资助、预算和合规；适用于资助、财务和报表。"
+  },
+  "energy-trader": {
+    "name": "能源交易员",
+    "description": "交易能源商品并管理头寸；适用于交易、风险和市场数据。"
+  },
+  "asset-manager": {
+    "name": "资产经理",
+    "description": "管理实物资产和维护计划；适用于 EAM、CMMS 和资产分析。"
+  },
+  "field-technician": {
+    "name": "现场技术员",
+    "description": "在现场安装和维护设备；适用于现场服务、移动和排班。"
+  },
+  "systems-engineer": {
+    "name": "系统工程师",
+    "description": "设计和集成复杂的航空航天或国防系统；适用于 MBSE、PLM 和需求管理。"
+  },
+  "export-control-officer": {
+    "name": "出口管制专员",
+    "description": "负责 ITAR/EAR 和贸易合规；适用于合规、筛查和文档控制。"
+  },
+  "lab-chemist": {
+    "name": "实验室化学师",
+    "description": "开展化学分析和实验室实验；适用于 LIMS、ELN 和实验室工具。"
+  },
+  "agronomist": {
+    "name": "农艺师",
+    "description": "提供作物、土壤和产量建议；适用于农场、农艺和精准农业产品。"
+  },
+  "farm-manager": {
+    "name": "农场经理",
+    "description": "负责农场运营、劳动力和预算；适用于农场管理和运营。"
+  },
+  "precision-ag-specialist": {
+    "name": "精准农业专员",
+    "description": "利用传感器和田间数据优化投入；适用于精准农业、GIS 和分析。"
+  },
+  "software-consultant": {
+    "name": "软件顾问",
+    "description": "为客户提供软件选型和实施建议；适用于咨询、集成和低代码。"
+  },
+  "solutions-architect": {
+    "name": "解决方案架构师",
+    "description": "设计客户方案和售前架构；适用于架构、API 和集成。"
+  },
+  "hardware-engineer": {
+    "name": "硬件工程师",
+    "description": "设计电子和硬件产品；适用于 EDA、PLM 和硬件工程。"
+  },
+  "supply-chain-manager": {
+    "name": "供应链经理",
+    "description": "规划和优化端到端供应链；适用于 SCM、计划和物流。"
+  },
+  "network-engineer": {
+    "name": "网络工程师",
+    "description": "设计和运营电信或企业网络；适用于网络、监控和自动化。"
+  },
+  "noc-operator": {
+    "name": "网络运维值班员",
+    "description": "监控网络并处理事件；适用于 NOC、监控和告警。"
+  },
+  "consultant": {
+    "name": "咨询顾问",
+    "description": "为客户提供业务或技术建议；适用于咨询和专业服务。"
+  },
+  "engagement-manager": {
+    "name": "客户交付经理",
+    "description": "负责客户合作、范围和交付；适用于 PSA、项目和 CRM。"
+  },
+  "store-manager": {
+    "name": "门店经理",
+    "description": "负责零售门店、员工和销售；适用于 POS、零售和运营。"
+  },
+  "retail-buyer": {
+    "name": "零售买手",
+    "description": "选择并采购转售商品；适用于采购、PIM 和零售。"
+  },
+  "purchasing-manager": {
+    "name": "采购经理",
+    "description": "负责采购、供应商和合同；适用于采购和寻源。"
+  },
+  "warehouse-supervisor": {
+    "name": "仓库主管",
+    "description": "负责仓库收货、拣货和库存；适用于 WMS 和物流。"
+  },
+  "front-desk-agent": {
+    "name": "前台接待",
+    "description": "办理入住并处理客人需求；适用于 PMS、预订和客服。"
+  },
+  "revenue-manager": {
+    "name": "收益经理",
+    "description": "优化房价和需求；适用于 RMS、BI 和定价。"
+  },
+  "travel-agent": {
+    "name": "旅行顾问",
+    "description": "预订和管理旅行行程；适用于预订、CRM 和客服。"
+  },
+  "dispatcher": {
+    "name": "调度员",
+    "description": "分配车辆、路线和货物；适用于 TMS、调度和跟踪。"
+  },
+  "fleet-manager": {
+    "name": "车队经理",
+    "description": "负责车队资产、维护和司机；适用于车队、车联网和运营。"
+  },
+  "brand-manager": {
+    "name": "品牌经理",
+    "description": "负责品牌定位和活动；适用于营销、DAM 和分析。"
+  },
+  "demand-planner": {
+    "name": "需求计划员",
+    "description": "预测需求并规划库存；适用于需求计划、SCM 和 BI。"
+  },
+  "dealer-manager": {
+    "name": "经销商经理",
+    "description": "负责经销商、销售和售后；适用于 DMS、CRM 和运营。"
+  },
+  "service-advisor": {
+    "name": "售后服务顾问",
+    "description": "处理车辆维修接待和客户更新；适用于 DMS、服务和客服。"
+  },
+  "journalist": {
+    "name": "记者",
+    "description": "调查并发布新闻和故事；适用于 CMS、发布和研究。"
+  },
+  "media-producer": {
+    "name": "媒体制作人",
+    "description": "策划和制作媒体内容；适用于制作、DAM 和项目工具。"
+  },
+  "geologist": {
+    "name": "地质师",
+    "description": "分析地质数据和储量；适用于 GIS、采矿和数据产品。"
+  },
+  "mine-manager": {
+    "name": "矿山经理",
+    "description": "负责矿山运营、安全和生产；适用于采矿、EHS 和运营。"
+  },
+  "grid-operator": {
+    "name": "电网调度员",
+    "description": "监控和平衡电网；适用于 SCADA、EMS 和运营。"
+  }
+}
