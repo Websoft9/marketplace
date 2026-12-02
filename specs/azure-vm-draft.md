@@ -70,6 +70,15 @@ Application facts default to the published catalog URL from
 Required source fields are
 `id`, `trademark`, `summary` and `overview`.
 
+OS copy is authored once in the template's `os` data (`version: "26.04"`,
+`suffix: "LTS"`). The `os` namespace exposes `name`, `version`, `suffix` and
+`display` (currently `Ubuntu 26.04 LTS`). The name comes from the shared OS
+catalog using `planConfiguration.operatingSystem.type`; both Plan name and
+description use `{os.display}`. Catalog `versionExamples` are not release data
+and never supply a missing version. These authoring fields are not added to
+Azure's technical `operatingSystem` API object and do not verify or upgrade an
+image. Changing OS vendor still requires technical capability/schema review.
+
 Reusable platform text, reseller disclosure and privacy/support links were
 observed on live VMLab WordPress and Mattermost listings on 2026-11-27. Their
 URLs are recorded in the vendor profile and template. Source listings are not

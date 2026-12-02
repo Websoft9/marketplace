@@ -74,7 +74,7 @@ Odoo is a trademark of its respective owner. This image is independently provide
 
 ### Plan name
 
-Odoo 20 Community on Ubuntu 24.04 LTS
+Odoo 20 Community on Ubuntu 26.04 LTS
 
 ### Plan summary
 
@@ -82,4 +82,4 @@ Odoo 20 Community on Azure infrastructure. Operate it over SSH with native Docke
 
 ### Plan description
 
-Ubuntu 24.04 LTS (Gen2, Trusted Launch). Odoo 20 Community Edition with PostgreSQL, Nginx and Docker Compose. Ports 80/443 for the application, 22 for SSH, 9000 for the optional Console. Odoo Enterprise modules and managed databases are not included. Billed per vCPU hour after a one-month trial.
+Ubuntu 26.04 LTS (Gen2, Trusted Launch). Odoo 20 Community Edition with PostgreSQL, Nginx and Docker Compose. Ports 80/443 for the application, 22 for SSH, 9000 for the optional Console. Odoo Enterprise modules and managed databases are not included. Billed per vCPU hour after a one-month trial.

@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 
 from . import azure_market as azure
+from . import os_catalog
 from .offer import (DATA, SPECIAL_CASES, branding_values, edition_values,
                     format_template, is_community_version, load_special_cases, read_json,
                     select_vendor, version_values)
@@ -87,6 +88,25 @@ def warn_copy_style(values):
                 print(f"warning: copy uses {issue}; prefer wording without apostrophes", file=sys.stderr)
 
 
+def os_values(template):
+    """Resolve OS copy from the technical OS type and an explicit authored release."""
+    source = template.get("os")
+    if not isinstance(source, dict) or set(source) != {"version", "suffix"}:
+        raise ValueError("template.os requires version and suffix")
+    version, suffix = source["version"], source["suffix"]
+    if not isinstance(version, str) or not re.fullmatch(os_catalog.CATALOG["versionPattern"], version):
+        raise ValueError("template.os.version must be an explicit numeric release")
+    if not isinstance(suffix, str) or suffix != suffix.strip():
+        raise ValueError("template.os.suffix must be trimmed text")
+    technical = template.get("planConfiguration", {}).get("operatingSystem", {})
+    family = next((entry for entry in os_catalog.CATALOG["families"] if entry["id"] == technical.get("type")), None)
+    if family is None:
+        raise ValueError("template technical OS type is not in the OS catalog")
+    name = family["display"]
+    return {"name": name, "version": version, "suffix": suffix,
+            "display": " ".join(part for part in (name, version, suffix) if part)}
+
+
 def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
                      template_path: Path = TEMPLATE, version_options: list[str] | None = None,
                      websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES) -> tuple[dict, dict]:
@@ -100,7 +120,7 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
     template = read_json(template_path)
     if (template.get("schemaVersion") != 1 or template.get("templateId") != "azure-ami-copy-v1"
             or template.get("platform") != "azure"
-            or template.get("namespaces") != ["catalog", "branding", "versions", "vendor", "editions"]
+            or template.get("namespaces") != ["catalog", "branding", "versions", "vendor", "editions", "os"]
             or template.get("vendorId") != "vmlab"):
         raise ValueError("unsupported Azure copy template")
     catalog = dict(item)
@@ -133,7 +153,8 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
     # Keep the platform's complete release (e.g. 2.2.8), unlike app display versions.
     versions["websoft9Spaced"] = f" {platform_version}" if platform_version else ""
     roots = {"catalog": catalog, "vendor": vendor, "versions": versions,
-             "branding": branding_values(catalog, special_cases), "editions": edition_values(catalog, special_cases)}
+             "branding": branding_values(catalog, special_cases), "editions": edition_values(catalog, special_cases),
+             "os": os_values(template)}
     return template, roots
 
 
@@ -208,7 +229,7 @@ def validate_plan_listing(listing):
             raise ValueError(f"plan.{field} must be non-empty text")
         if spec["max"] and len(value) > spec["max"]:
             raise ValueError(f"plan.{field} exceeds {spec['max']} characters")
-        if re.search(r"\{(?:catalog|branding|versions|editions|vendor)\.", value):
+        if re.search(r"\{(?:catalog|branding|versions|editions|vendor|os)\.", value):
             raise ValueError(f"plan.{field} contains unrendered placeholders")
 
 

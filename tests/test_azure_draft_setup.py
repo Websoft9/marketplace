@@ -66,7 +66,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         self.assertEqual(listing["description"], self.target["resources"][0]["description"])
         self.assertEqual(availability["previewAudiences"], [self.audience])
         self.assertEqual(plan["identity"], {"externalId": "standard"})
-        self.assertEqual(plan_listing["name"], "Activepieces 0.92.3 on Ubuntu 24.04 LTS")
+        self.assertEqual(plan_listing["name"], "Activepieces 0.92.3 on Ubuntu 26.04 LTS")
         self.assertEqual([r["url"] for r in self.payload["resources"][5:]], [setup.LOGO_URL] * 3)
 
     def test_reference_consensus_and_one_vmlab_subscription(self):

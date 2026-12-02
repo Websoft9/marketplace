@@ -64,7 +64,7 @@ class AzureDraftUpdateTests(unittest.TestCase):
         self.assertIn("0.92.4", result[1]["name"])
         self.assertNotEqual(result[0]["id"], result[1]["id"])
         for plan in result:
-            self.assertIn("Ubuntu 24.04 LTS", plan["name"])
+            self.assertIn("Ubuntu 26.04 LTS", plan["name"])
             self.assertLessEqual(len(plan["summary"]), 150)
             self.assertNotIn("latest", plan["name"])
             self.assertNotIn("for selection", plan["description"])
@@ -74,6 +74,36 @@ class AzureDraftUpdateTests(unittest.TestCase):
         self.assertEqual(service.version_plan_id("1.2.3"), service.version_plan_id("1.2.3"))
         self.assertNotEqual(service.version_plan_id("1.2"), service.version_plan_id("1-2"))
         self.assertLessEqual(len(service.version_plan_id("1." + "2" * 98)), 50)
+
+    def test_os_release_is_rendered_from_template_data_in_both_plan_fields(self):
+        template = json.loads(draft.TEMPLATE.read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "template.json"
+            for release in ("26.04", "24.04"):
+                template["os"]["version"] = release
+                path.write_text(json.dumps(template))
+                rendered = service.render_plans(ITEM, ["0.92.3"], template_path=path)[0]
+                display = f"Ubuntu {release} LTS"
+                self.assertIn(display, rendered["name"])
+                self.assertTrue(rendered["description"].startswith(display))
+                self.assertNotIn("{os.", rendered["name"] + rendered["description"])
+            template["planConfiguration"]["operatingSystem"]["type"] = "debian"
+            template["os"] = {"version": "13", "suffix": ""}
+            path.write_text(json.dumps(template))
+            rendered = service.render_plans(ITEM, ["0.92.3"], template_path=path)[0]
+            self.assertIn("Debian 13", rendered["name"])
+            self.assertNotIn("Ubuntu", rendered["name"])
+
+    def test_os_release_cannot_be_guessed_from_version_examples(self):
+        template = json.loads(draft.TEMPLATE.read_text())
+        for source in (None, {"version": "latest", "suffix": "LTS"}, {"suffix": "LTS"}):
+            template["os"] = source
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "template.os"):
+                draft.os_values(template)
+        template["os"] = {"version": "26.04", "suffix": "LTS"}
+        template["planConfiguration"]["operatingSystem"]["type"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "OS catalog"):
+            draft.os_values(template)
 
     def test_reuses_standard_and_preserves_prices_contacts_and_input(self):
         original = copy.deepcopy(self.tree)

@@ -11,7 +11,11 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-DEFAULT_PATH = Path(__file__).resolve().parents[1] / "config" / "industries.json"
+from .marketplace import CONFIG_PATH
+
+# Non-editable installs place cli/ in site-packages, not beside repository data.
+# Use the same checkout/config discovery as the other business configuration.
+DEFAULT_PATH = CONFIG_PATH.parent / "industries.json"
 ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 

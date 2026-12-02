@@ -106,6 +106,12 @@ producing an id array such as `["retail", "manufacturing"]`; use `--raw` to keep
 the link objects. Ids must exist in `config/industries.json`; unresolved links
 and keys outside that table are dropped and counted on stderr. Unlike
 `relatedApps`, the values are not filtered against the target catalog.
+The industry table is located beside the resolved `marketplace.json`, using the
+shared checkout discovery or `MK_CONFIG_PATH` override. It is not resolved from
+the Python package location: GitHub Actions installs the CLI into `site-packages`
+while keeping business configuration in the checked-out repository. The persona
+table follows the same rule. Source/editable and non-editable installs must use
+the same selected configuration directory.
 `description` is the Contentful **Description** Markdown text field (API id
 `description`; field-id matching also accepts `Description`). Default pulls
 include it as the local `description` key. Markdown headings, links, code blocks,

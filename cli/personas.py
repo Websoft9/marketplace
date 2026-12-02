@@ -20,8 +20,9 @@ from pathlib import Path
 from typing import Any
 
 from .industries import industry_ids
+from .marketplace import CONFIG_PATH
 
-DEFAULT_PATH = Path(__file__).resolve().parents[1] / "config" / "personas.json"
+DEFAULT_PATH = CONFIG_PATH.parent / "personas.json"
 SCHEMA_VERSION = 1
 ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 ROLE_TIERS = frozenset({"core", "specialist"})
