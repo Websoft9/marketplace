@@ -41,23 +41,32 @@ def prepare(offer_id, token, timeout=60):
     return payload, metadata
 
 
-def get_target(offer_id, token, timeout=60):
+def get_target(offer_id, token, timeout=60, expected_trademark="Activepieces"):
     if not draft.OFFER_ID.fullmatch(offer_id):
         raise ValueError("invalid offer id")
     seller = azure._seller_products(token, timeout, None, draft.PLATFORM)
     prefix = azure.supplier(draft.PLATFORM)[0] + "."
     if prefix + offer_id not in seller:
         raise ValueError("requested VMLab VM offer does not exist")
-    target = setup.get_tree(seller[prefix + offer_id]["id"], token, timeout)
-    product = setup.resource(target, "product")
-    if (product.get("identity") != {"externalId": offer_id} or product.get("type") != "azureVirtualMachine"
-            or "activepieces" not in product.get("alias", "").lower()):
-        raise ValueError("target is not the requested Activepieces VM draft")
+    target = refresh_target(offer_id, seller[prefix + offer_id]["id"], token, timeout, expected_trademark)
     public = azure._public_codes(timeout, None, draft.PLATFORM)
     anchor = prefix + "wordpress"
     if anchor not in public or anchor not in seller or azure._live_product(
             anchor, seller[anchor], token, timeout, draft.PLATFORM, None) is None:
         raise ValueError("VMLab account ownership could not be verified")
+    return target
+
+
+def refresh_target(offer_id, product_id, token, timeout=60, expected_trademark="Activepieces"):
+    """Recheck a resolved draft and publication state without rediscovering the seller."""
+    if not draft.OFFER_ID.fullmatch(offer_id) or not azure._PRODUCT_ID.fullmatch(product_id):
+        raise ValueError("invalid resolved draft identity")
+    target = setup.get_tree(product_id, token, timeout)
+    product = setup.resource(target, "product")
+    if (product.get("id") != product_id or product.get("identity") != {"externalId": offer_id}
+            or product.get("type") != "azureVirtualMachine"
+            or not re.match(re.escape(expected_trademark) + r"(?:\s|$)", product.get("alias", ""), re.IGNORECASE)):
+        raise ValueError("target is not the requested application's VM draft")
     submissions = azure._pages(azure.API_BASE + "/submission/" + product["id"].split("/", 1)[1],
                                {"$version": azure.API_VERSION}, "value", "@nextLink",
                                timeout=timeout, token=token, context="Check unpublished plan")

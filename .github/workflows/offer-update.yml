@@ -1,4 +1,4 @@
-# Manual Marketplace ChangeSet apply workflow.
+# Manual existing-offer update workflow (AWS ChangeSets / Azure draft configure).
 # Configure required reviewers on the <cloud>-marketplace-production environment
 # (for example aws-marketplace-production) before using this workflow. The apply
 # job waits for that approval.
@@ -19,6 +19,7 @@ on:
         type: choice
         options:
           - aws
+          - azure-vmlab
       update_type:
         description: "Update type"
         required: true
@@ -28,7 +29,7 @@ on:
           - Product information
           - Asset
       product_code:
-        description: "product code, e.g. xxxx"
+        description: "product code / Azure offer id (required for drafts)"
         required: false
         type: string
       label:
@@ -67,6 +68,10 @@ jobs:
     steps:
       - name: Validate workflow inputs
         run: |
+          case "$CLOUD" in
+            aws|azure-vmlab) ;;
+            *) echo "::error::Unsupported cloud."; exit 1 ;;
+          esac
           case "$UPDATE_TYPE" in
             "Product information") ;;
             Asset)
@@ -79,6 +84,10 @@ jobs:
           esac
           if [[ -n "$OFFER" && "$OFFER" != "Auto" && -z "${CODE//[[:space:]]/}" ]]; then
             echo "::error::Label requires a product code."
+            exit 1
+          fi
+          if [[ "$CLOUD" == "azure-vmlab" && -n "$OFFER" && "$OFFER" != "Auto" ]]; then
+            echo "::error::Azure VMLab updates require Label Auto; Azure uses its own template."
             exit 1
           fi
 
@@ -94,6 +103,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check '.[aws]'
 
       - name: Check cloud and plan role configuration
+        if: inputs.cloud == 'aws'
         env:
           PLAN_ROLE_ARN: ${{ vars.AWS_PLAN_ROLE_ARN || vars.AWS_ROLE_ARN }}
         run: mk offer doctor --cloud "$CLOUD" --plan-role-arn "$PLAN_ROLE_ARN"
@@ -147,6 +157,7 @@ jobs:
           mk offer versions --output /tmp/opencode/offer-run/apps-verson.json
 
       - name: Configure read-only AWS credentials
+        if: inputs.cloud == 'aws'
         uses: aws-actions/configure-aws-credentials@v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN || vars.AWS_ROLE_ARN }}
@@ -154,6 +165,7 @@ jobs:
           role-session-name: MarketplaceOfferPlan-${{ github.run_id }}
 
       - name: Snapshot public store inventory
+        if: inputs.cloud == 'aws'
         run: |
           mk store products \
             --platform "$CLOUD" \
@@ -161,6 +173,7 @@ jobs:
             --json > /tmp/opencode/offer-run/inventory.json
 
       - name: Resolve public offer targets from store facts
+        if: inputs.cloud == 'aws'
         run: |
           args=()
           if [[ -n "$CODE" ]]; then
@@ -184,6 +197,7 @@ jobs:
             --input /tmp/opencode/offer-run/resolve.json >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build preview
+        if: inputs.cloud == 'aws'
         run: |
           if [[ "$UPDATE_TYPE" == "Asset" ]]; then
             mk offer assets build \
@@ -202,6 +216,7 @@ jobs:
           fi
 
       - name: Generate revision-bound plan
+        if: inputs.cloud == 'aws'
         run: |
           args=()
           if [[ "$UPDATE_TYPE" == "Asset" ]]; then
@@ -215,7 +230,41 @@ jobs:
             "${args[@]}" \
             --output /tmp/opencode/offer-run/plan.json
 
+      - name: Snapshot Azure application identities
+        if: inputs.cloud == 'azure-vmlab'
+        run: |
+          mk offer azure-update snapshot-identities \
+            --output /tmp/opencode/offer-run/product-identities.json
+
+      - name: Plan existing Azure VMLab offer updates
+        if: inputs.cloud == 'azure-vmlab'
+        env:
+          AZURE_VMLAB_TENANT_ID: ${{ vars.AZURE_VMLAB_TENANT_ID || secrets.AZURE_VMLAB_TENANT_ID }}
+          AZURE_VMLAB_CLIENT_ID: ${{ vars.AZURE_VMLAB_CLIENT_ID || secrets.AZURE_VMLAB_CLIENT_ID }}
+          AZURE_VMLAB_CLIENT_SECRET: ${{ secrets.AZURE_VMLAB_CLIENT_SECRET }}
+          AZURE_VMLAB_CSP_NAME: ${{ secrets.AZURE_VMLAB_CSP_NAME }}
+          AZURE_VMLAB_CSP_EMAIL: ${{ secrets.AZURE_VMLAB_CSP_EMAIL }}
+          AZURE_VMLAB_CSP_PHONE: ${{ secrets.AZURE_VMLAB_CSP_PHONE }}
+          AZURE_VMLAB_CSP_MARKETING_URL: ${{ vars.AZURE_VMLAB_CSP_MARKETING_URL || secrets.AZURE_VMLAB_CSP_MARKETING_URL }}
+        run: |
+          args=()
+          if [[ -n "$CODE" ]]; then
+            args+=("--code=$CODE")
+          fi
+          mk offer azure-update plan \
+            --app "$APP" \
+            --catalog /tmp/opencode/offer-run/catalog.json \
+            --versions /tmp/opencode/offer-run/apps-verson.json \
+            --product-catalog /tmp/opencode/offer-run/product-identities.json \
+            --update-type "$UPDATE_TYPE" \
+            "${args[@]}" \
+            --output /tmp/opencode/offer-run/plan.json
+          cp /tmp/opencode/offer-run/plan.json /tmp/opencode/offer-run/preview.json
+          mk offer azure-update report \
+            --input /tmp/opencode/offer-run/plan.json >> "$GITHUB_STEP_SUMMARY"
+
       - name: Summarize plan
+        if: inputs.cloud == 'aws'
         run: |
           echo "### Update type: $UPDATE_TYPE" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$UPDATE_TYPE" == "Asset" ]]; then
@@ -264,11 +313,13 @@ jobs:
           path: /tmp/opencode/offer-run
 
       - name: Check cloud and apply role configuration
+        if: inputs.cloud == 'aws'
         env:
           APPLY_ROLE_ARN: ${{ vars.AWS_APPLY_ROLE_ARN || vars.AWS_ROLE_ARN }}
         run: mk offer doctor --cloud "$CLOUD" --apply-role-arn "$APPLY_ROLE_ARN"
 
       - name: Show actual OIDC subject
+        if: inputs.cloud == 'aws'
         run: |
           token_json="$(curl -fsSL \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -288,6 +339,7 @@ jobs:
           PY
 
       - name: Configure write AWS credentials
+        if: inputs.cloud == 'aws'
         uses: aws-actions/configure-aws-credentials@v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_APPLY_ROLE_ARN || vars.AWS_ROLE_ARN }}
@@ -295,6 +347,7 @@ jobs:
           role-session-name: MarketplaceOfferApply-${{ github.run_id }}
 
       - name: Submit reviewed plan
+        if: inputs.cloud == 'aws'
         run: |
           args=()
           case "$UPDATE_TYPE" in
@@ -323,3 +376,47 @@ jobs:
             --input /tmp/opencode/offer-run/apply.json \
             --cloud "$CLOUD" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+      - name: Submit reviewed Azure VMLab offer updates
+        if: inputs.cloud == 'azure-vmlab'
+        env:
+          AZURE_VMLAB_TENANT_ID: ${{ vars.AZURE_VMLAB_TENANT_ID || secrets.AZURE_VMLAB_TENANT_ID }}
+          AZURE_VMLAB_CLIENT_ID: ${{ vars.AZURE_VMLAB_CLIENT_ID || secrets.AZURE_VMLAB_CLIENT_ID }}
+          AZURE_VMLAB_CLIENT_SECRET: ${{ secrets.AZURE_VMLAB_CLIENT_SECRET }}
+          AZURE_VMLAB_CSP_NAME: ${{ secrets.AZURE_VMLAB_CSP_NAME }}
+          AZURE_VMLAB_CSP_EMAIL: ${{ secrets.AZURE_VMLAB_CSP_EMAIL }}
+          AZURE_VMLAB_CSP_PHONE: ${{ secrets.AZURE_VMLAB_CSP_PHONE }}
+          AZURE_VMLAB_CSP_MARKETING_URL: ${{ vars.AZURE_VMLAB_CSP_MARKETING_URL || secrets.AZURE_VMLAB_CSP_MARKETING_URL }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != "1" ]]; then
+            echo "::error::Do not rerun an Azure apply job: the prior configure outcome may be unknown. Inspect its receipt and Partner Center, then start a new workflow to create a fresh reviewed plan."
+            exit 1
+          fi
+          plan_hash="$(python3 -c 'import json; print(json.load(open("/tmp/opencode/offer-run/plan.json"))["planHash"])')"
+          mk offer azure-update report \
+            --input /tmp/opencode/offer-run/plan.json >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          mk offer azure-update apply \
+            --app "$APP" \
+            --catalog /tmp/opencode/offer-run/catalog.json \
+            --versions /tmp/opencode/offer-run/apps-verson.json \
+            --product-catalog /tmp/opencode/offer-run/product-identities.json \
+            --update-type "$UPDATE_TYPE" \
+            --plan /tmp/opencode/offer-run/plan.json \
+            --approve-plan-hash "$plan_hash" \
+            --output /tmp/opencode/offer-run/azure-apply.json || status=$?
+          if [[ -s /tmp/opencode/offer-run/azure-apply.json ]]; then
+            echo '### Azure configure submission receipt (not publication)' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat /tmp/opencode/offer-run/azure-apply.json >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+      - name: Retain Azure submission receipts even on failure
+        if: always() && inputs.cloud == 'azure-vmlab'
+        uses: actions/upload-artifact@v7
+        with:
+          name: offer-receipt-${{ inputs.cloud }}-${{ inputs.appid }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/opencode/offer-run/azure-apply.json
+          if-no-files-found: warn

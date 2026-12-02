@@ -1,0 +1,143 @@
+# Azure VMLab offer updates
+
+`offer-update.yml` supports `cloud: azure-vmlab` through the separate
+`mk offer azure-update plan|report|apply` adapter. This updates **existing** VM
+offers, not offer creation. The AWS branch is unchanged. The Websoft9 Azure
+publisher (`azure`) is not enabled for updates.
+
+## Targets
+
+- `appid` remains one application ID. `product_code` accepts an existing VMLab
+  Offer ID or its full publisher code. Legacy IDs such as `wordpress` are supported;
+  the eight-character creation convention is not imposed on existing offers.
+- Without a code, only publicly visible, published VM offers are searched using
+  the shared deterministic identity engine and a snapshotted public identity
+  catalog. All unambiguous matches are included. **Draft offers require an explicit
+  Offer ID**; they are never discovered by app name or alias.
+- An explicit code is authoritative, as in AWS: it can reassign copy to the
+  selected app, but cannot bypass authenticated seller ownership, VM identity,
+  resource ownership or publication-state checks.
+- Successful live submission evidence selects the published branch. Draft-only
+  submissions select the full draft branch. Missing/unknown evidence, pending live
+  submissions and preview-only offers stop the run. Absence from the storefront
+  alone never proves that an offer is a draft.
+- Label must remain **Auto**; VMLab uses its own template, not AWS variants.
+
+## Draft: full template refresh
+
+Both update-type choices refresh **all template-owned draft configuration**:
+
+- Product alias and all English listing copy/links.
+- Standard Microsoft terms, cleared amendments and template categories.
+- Support, engineering and CSP contacts, CSP marketing URL, one VMLab preview
+  subscription and template reseller/CSP opt-in.
+- Plan aliases and all three English plan fields (`name`, `summary`, `description`),
+  pricing, trial, reservations, OS, recommended sizes, ports and VM capabilities/SKU.
+- All three authorized VMLab logo slots.
+
+Old draft version wording is not parsed, diff-filtered or used to pin a plan.
+Existing plan IDs are retained, with `standard` first and remaining IDs in stable
+order; current explicit non-commercial releases supply the copy. Missing plans are
+created for additional current releases. Surplus existing plans are also refreshed
+using the first current release, rather than retaining stale wording. No plan is
+deleted. All refreshed fields are sent even if unchanged.
+
+Markets are not authored by the template: existing plan markets and audiences are
+preserved. New plans are public and use this offer's first plan's markets. When no
+plans exist, populated, unanimous public reference markets are required. Paid
+China markets stop the run.
+
+Private configuration is fetched afresh from VMLab WordPress, Mattermost and
+MongoDB references. Support/engineering contacts and the VMLab-labelled preview
+subscription must agree. CSP values must also agree, unless all four explicit
+`AZURE_VMLAB_CSP_NAME`, `AZURE_VMLAB_CSP_EMAIL`, `AZURE_VMLAB_CSP_PHONE` and
+`AZURE_VMLAB_CSP_MARKETING_URL` inputs are supplied. Partial overrides, disagreement
+or missing values stop the run rather than inventing private values.
+
+Existing VM image versions are preserved exactly, never copied into new plans.
+An existing image/SKU configuration incompatible with the template blocks refresh;
+image migration is not authorized. New plans have no image versions. Template
+capability flags and OS/version copy are authoring claims, not verified image facts.
+
+## Published: no plan writes
+
+- **Product information** updates only English Offer listing fields.
+- **Asset** refreshes only the three authorized Offer logo slots.
+- Neither mode sends a plan, plan-listing, plan pricing or plan technical resource.
+  No draft/live plan is touched or created, even when a newer app version exists.
+- The Action summary shows suggested **name**, **summary**, **description** for
+  each current explicit non-commercial release, marked manual reference only and
+  **not submitted**. They are also retained in the artifact's `recommendedPlans`.
+
+## Credentials and approval
+
+The workflow pulls Contentful facts, snapshots versions and public application
+identities, uploads a sanitized review plan, then waits for the
+`azure-vmlab-marketplace-production` Environment. Configure required reviewers and
+a `main` branch restriction there.
+
+Both Azure steps require `AZURE_VMLAB_TENANT_ID` and `AZURE_VMLAB_CLIENT_ID`
+(variables or secrets), plus `AZURE_VMLAB_CLIENT_SECRET` (secret). Partner Center
+must authorize the Entra application for Product Ingestion operations. Planning
+performs no writes, but its credential is not necessarily read-only. Optional CSP
+overrides use secrets for name/email/phone and a variable or secret for the unsigned
+HTTPS marketing URL. Plan and apply must see the same reviewed configuration.
+Environment credentials can override repository credentials but must access the
+same publisher/resources. No fallback to `AZURE_*`, AWS roles, `azure/login`,
+subscription deployment or Azure OIDC is used.
+
+Artifacts contain public before/after fields and hashes for private contacts,
+subscriptions, amendments and image sources. Raw resource trees/configure payloads
+remain in memory. No raw backend data, signed asset query strings or tokens are
+persisted. Source snapshots, template/vendor/identity hashes, payload hashes and
+full resource snapshot hashes bind the review.
+
+Apply acknowledges `planHash`, validates sources and rebuilds against authenticated
+state. The full plan must match before **any** POST; each target's publication
+state and snapshot are checked again immediately before submission. Signed logo
+URL rotation is compared by resource path. Logo bytes are hashed during review and
+checked again in apply preparation. An offer-scoped local lock and plan-specific
+intent ledger prevent local duplicate submissions. Unverified local
+`azure-draft update` receipts also block another write.
+
+Intent is persisted before each one-shot, non-retried configure POST; accepted job
+IDs are saved immediately. The Action retains `azure-apply.json` even on failure.
+Azure apply-job reruns are blocked because a fresh runner cannot prove that a prior
+POST was not accepted. Inspect receipts and Partner Center, then start a **new**
+workflow to generate/review a fresh plan. Never blindly retry a partial/unknown save.
+
+**SUBMITTED means configure accepted the request, not successful validation or
+publication.** Edits save Partner Center draft configuration, including for
+published offers. No submission, lifecycle or private-audience-sync resources are
+sent. No automatic preview/live publication, VM image upload, deployment, waiting
+loop or field read-back occurs. Check job status/Partner Center separately; missing
+image versions can fail business validation even after fields are saved.
+
+## Local usage
+
+```sh
+mk offer azure-update snapshot-identities --output /tmp/opencode/product-identities.json
+mk --env-file .secrets/azure-vmlab.env offer azure-update plan \
+  --app activepieces --offer-id ap7k3m9x --catalog data/.work/catalog.json \
+  --versions /tmp/opencode/apps-verson.json \
+  --product-catalog /tmp/opencode/product-identities.json \
+  --output /tmp/opencode/azure-plan.json
+mk offer azure-update report --input /tmp/opencode/azure-plan.json
+# After explicit review, use the exact hash in azure-plan.json.
+mk --env-file .secrets/azure-vmlab.env offer azure-update apply \
+  --app activepieces --catalog data/.work/catalog.json \
+  --versions /tmp/opencode/apps-verson.json \
+  --product-catalog /tmp/opencode/product-identities.json \
+  --plan /tmp/opencode/azure-plan.json --approve-plan-hash <reviewed-hash> \
+  --output /tmp/opencode/azure-apply.json
+```
+
+## Current API evidence
+
+Verified against [Product Ingestion API documentation](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/product-ingestion-api),
+the [plan pricing schema](https://schema.mp.microsoft.com/schema/price-and-availability-plan/2026-11-01)
+and [VM technical schema](https://schema.mp.microsoft.com/schema/virtual-machine-plan-technical-configuration/2026-11-01).
+Without a submission resource, configure edits affect draft state only.
+Draft, published-information and published-assets fixture payloads were also
+validated against current public Microsoft schemas. This is not a live account
+write, business validation or image verification.

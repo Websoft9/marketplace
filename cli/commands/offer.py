@@ -17,16 +17,18 @@ from .. import offer_resolve
 from ..marketplace import CATALOG_URL, CONFIGURED_PLATFORMS, OFFER_SOURCE, VERSIONS_URL, catalog_default_path
 from .store import products_command
 from .azure_draft import azure_draft_command
+from .azure_update import azure_update_command
 
 
 @click.group("offer")
 def offer_command() -> None:
-    """List marketplace offers; generate, compare and publish AWS AMI metadata."""
+    """List/update marketplace offers; AWS metadata and VMLab draft configuration."""
 
 
 # One read-only inventory implementation and JSON contract for both entry points.
 offer_command.add_command(products_command, "list")
 offer_command.add_command(azure_draft_command)
+offer_command.add_command(azure_update_command)
 
 
 def single_app(_ctx, _param, value):

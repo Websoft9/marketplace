@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import copy
+import html
 import io
 import json
 import tempfile
@@ -44,6 +46,39 @@ class AzureDraftTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 service.build(ITEM, value)
 
+    def test_bold_headings_and_no_console_version(self):
+        listing = service.build(ITEM, "test1234", websoft9_version="2.2.8")["resources"][1]
+        self.assertIn("<p><b>Why it stays yours</b></p>", listing["description"])
+        self.assertNotIn("<h3>", listing["description"])
+        self.assertIn("Websoft9 Console for lifecycle operations", listing["description"])
+        self.assertNotIn("2.2.8", listing["description"])
+        service.validate_listing(listing)
+
+    def test_apostrophe_style_warns_with_compliant_wording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            template = json.loads(service.TEMPLATE.read_text())
+            template["listingCopy"]["descriptionSections"][0]["text"] = "What's included: the app's data. Don't worry."
+            path = Path(tmp) / "template.json"
+            path.write_text(json.dumps(template))
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                listing = service.build(ITEM, "test1234", template_path=path)["resources"][1]
+            warning = stderr.getvalue()
+            self.assertIn('"What\'s" -> "what is"', warning)
+            self.assertIn('"Don\'t" -> "do not"', warning)
+            self.assertIn('possessive "app\'s"', warning)
+            # Warnings never block rendering: the text is still escaped normally.
+            self.assertIn("What&#x27;s included", listing["description"])
+
+    def test_bold_heading_escapes_source_html(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            template = json.loads(service.TEMPLATE.read_text())
+            template["listingCopy"]["descriptionSections"][1]["heading"] = "{catalog.overview}"
+            path = Path(tmp) / "template.json"
+            path.write_text(json.dumps(template))
+            listing = service.build({**ITEM, "overview": "<script>unsafe</script>"}, "test1234", template_path=path)["resources"][1]
+            self.assertIn("<p><b>&lt;script&gt;unsafe&lt;/script&gt;</b></p>", listing["description"])
+
     def test_escape_source_html(self):
         item = {**ITEM, "overview": "<script>unsafe</script> & text"}
         self.assertIn("&lt;script&gt;", service.build(item, "ap7k3m9x")["resources"][1]["description"])
@@ -55,13 +90,14 @@ class AzureDraftTests(unittest.TestCase):
                                 websoft9_version="2.2.8")
         listing = payload["resources"][1]
         self.assertEqual(payload["resources"][0]["alias"], "Odoo with Websoft9")
-        self.assertIn("Odoo Community Edition 19/18/17/16/15 for selection, PostgreSQL, Docker, Websoft9 2.2.8", listing["description"])
-        self.assertIn("Choose from Odoo 19, 18, 17, 16, or 15 at launch", listing["shortDescription"])
-        self.assertIn("Enterprise Operation, Sales management", listing["description"])
+        self.assertIn("Odoo Community Edition 19/18/17/16/15 for selection", listing["description"])
+        self.assertIn("Related components: PostgreSQL", listing["description"])
+        self.assertIn("Odoo 19, 18, 17, 16, or 15 Community Edition", listing["shortDescription"])
+        self.assertNotIn("Websoft9 2.2.8", listing["description"])
         self.assertNotIn("19-enterprise", listing["description"])
         self.assertIn("<ul><li>", listing["description"])
-        for heading in ("Highlights", "What is included?", "Getting started", "About Odoo", "Use Cases", "Trademark statement"):
-            self.assertIn(f"<h3>{heading}</h3>", listing["description"])
+        for heading in ("Why it stays yours", "What is included", "Usage instructions", "Your data and updates", "Security", "Free 24/7 support", "Trademark statement"):
+            self.assertIn(f"<p><b>{html.escape(heading)}</b></p>", listing["description"])
 
     def test_branding_and_edition_exceptions_keep_real_trademark_in_alias_and_body(self):
         for app, trademark, edition in (("mongodb", "MongoDB", "Community Server"), ("redis", "Redis", "Open Source"),
@@ -79,7 +115,7 @@ class AzureDraftTests(unittest.TestCase):
         self.assertIn("19.0/18.0 for selection", listing["description"])
         self.assertNotIn("Community Edition", listing["description"])
         single = service.build(ITEM, "test1234", version_options=["latest", "0.50-ee", "0.50.1", "0.49.2"])["resources"][1]
-        self.assertIn("Activepieces 0.50, Docker, Websoft9.", single["description"])
+        self.assertIn("Activepieces 0.50, from the upstream release.", single["description"])
         self.assertNotIn("for selection", single["description"])
         self.assertNotIn("  ", single["description"])
         self.assertNotIn("2.2.8", single["description"])
@@ -89,13 +125,12 @@ class AzureDraftTests(unittest.TestCase):
                 "relatedAppsCollection": {"items": [{"key": "postgresql", "trademark": "PostgreSQL"}]}}
         listing = service.build(item, "test1234")["resources"][1]
         self.assertIn("Activepieces Community Edition", listing["description"])
-        self.assertIn("PostgreSQL, Docker", listing["description"])
-        self.assertIn("<p>Automation</p>", listing["description"])
+        self.assertIn("Related components: PostgreSQL", listing["description"])
         canonical = {**item, "hasenterprise": False, "relatedApps": [], "usecases": []}
         description = service.build(canonical, "test1234")["resources"][1]["description"]
         self.assertNotIn("Community Edition", description)
         self.assertNotIn("PostgreSQL", description)
-        self.assertNotIn("<h3>Use Cases</h3>", description)
+        self.assertNotIn("<p><b>Use Cases</b></p>", description)
 
     def test_listing_field_contract(self):
         for field, maximum in (("title", 200), ("searchResultSummary", 150),
@@ -213,7 +248,7 @@ class AzureDraftTests(unittest.TestCase):
             token.assert_not_called()
             post.assert_not_called()
             saved = json.loads((Path(tmp) / "data/.work/azure-vmlab/ap7k3m9x-draft.json").read_text())
-            self.assertIn("Websoft9 2.2.8", saved["resources"][1]["description"])
+            self.assertNotIn("2.2.8", saved["resources"][1]["description"])
             result = runner.invoke(cli, args + ["--submit"])
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertTrue(json.loads(result.output)["submitted"])
@@ -233,7 +268,7 @@ class AzureDraftTests(unittest.TestCase):
                                              "--offer-id", "test1234", "--websoft9-version", "2.2.8"])
             self.assertEqual(result.exit_code, 0, result.output)
             payload = json.loads((Path(tmp) / "data/.work/azure-vmlab/test1234-draft.json").read_text())
-            self.assertIn("Websoft9 2.2.8", payload["resources"][1]["description"])
+            self.assertNotIn("2.2.8", payload["resources"][1]["description"])
 
 
 if __name__ == "__main__":

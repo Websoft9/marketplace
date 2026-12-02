@@ -28,9 +28,9 @@ No template inheritance or seller override layer is required. That future
 template/account routing is not implemented by this rename.
 
 The offer alias is `{catalog.trademark} with Websoft9`, independent of public
-title branding. Long description follows the supplied Azure example: intro,
-Highlights, What is included?, Getting started, About the application, Use
-Cases and Trademark statement. Sections contain escaped paragraph text and,
+title branding. Long description follows `list-sample.md`: intro, Why it stays
+yours, What's included, Usage instructions, Your data and updates, Security,
+Free 24/7 support and Trademark statement. Sections contain escaped paragraph text and,
 where needed, `items` rendered as HTML `ul`/`li`; source HTML is never trusted.
 Optional `afterText` follows a section's list. The generic public title uses
 `branding.titleTrademark`, removing the previous automation-only wording.
@@ -59,6 +59,8 @@ These are authoring inputs, not evidence of VM image contents. The current
 public source had no Websoft9 release on 2026-11-28. Template `reviewNotes`
 retain hardening/automation/AIOps capability review requirements.
 
+The current Azure copy does not display the Websoft9 Console version.
+
 The 2026-11-28 copy-template changes were local only. Previously saved drafts,
 payloads and receipts were not rewritten or resubmitted.
 
@@ -71,8 +73,8 @@ Required source fields are
 Reusable platform text, reseller disclosure and privacy/support links were
 observed on live VMLab WordPress and Mattermost listings on 2026-11-27. Their
 URLs are recorded in the vendor profile and template. Source listings are not
-proof of a new offer's image, hardening, SLA or fees. Those claims are not
-submitted by the draft template. Private support/engineering contacts are
+proof of a new offer's image, hardening, SLA or fees. Authored claims remain
+subject to the template's review notes. Private support/engineering contacts are
 omitted during initial creation rather than copied or invented. `complete`
 copies them only under the user's explicit request and keeps private data in
 memory; it never writes contact details or subscription IDs to repository or
@@ -90,10 +92,15 @@ per-product copy file does not need to repeat limits or rules.
 | `name` | `title` | 200 characters, no emoji | Offer title |
 | `searchResultsSummary` | `searchResultSummary` | 150 | Search result line |
 | `shortDescription` | `shortDescription` | 256 | One paragraph on the details page |
-| `descriptionSections` | `description` | 5,000 including HTML | `<h3>`, `<p>`, `<ul><li>` |
+| `descriptionSections` | `description` | 5,000 including HTML | `<p><b>` headings, `<p>`, `<ul><li>` |
 | `usefulLinks` | `generalLinks` | — | Link list |
 | `privacyPolicyUrl` | `privacyPolicyLink` | HTTPS URL | Separate field |
 | `supportWebsite` | `globalSupportWebsite` | HTTPS URL | Separate field |
+
+Plan picker copy follows the same kind of limits: `name` ≤ 200 characters (the
+plan label customers choose), `summary` ≤ 150 (the Marketplace line for that
+plan) and `description` unbounded (Azure Portal plan details). The VM schema
+does not restate them; confirm in Partner Center.
 
 Sources: the VM Offer listing page fixes Name at 200 characters or fewer and
 forbids emojis; the `2026-11-01` listing schema enforces only `title` ≤ 200 and
@@ -102,7 +109,7 @@ are the Microsoft Marketplace listing limits for the search summary, short and
 long description, not values that the VM-specific schema restates.
 Confirm them in Partner Center before submitting, because the VM page itself
 does not repeat them. The description HTML follows Microsoft's supported tag
-list, with `h3` for section headings, `p` for text and `ul`/`li` for lists.
+list, with `p`/`b` for bold section headings, `p` for text and `ul`/`li` for lists.
 
 Consequences of that field map, implemented by the adapter instead of restated
 in each copy file:
@@ -113,11 +120,16 @@ in each copy file:
   support website.
 - The description is assembled from sections; source text is HTML-escaped.
   The renderer emits only the supported tags above. Microsoft also supports
-  ordered lists and inline formatting, but the renderer does not emit them, so
+  ordered lists and other inline formatting, but the renderer does not emit them, so
   authored Markdown would reach the page as literal text.
 - `validate_listing` (called by `validate_payload`) rejects unsupported tags,
   over-limit or empty fields, emoji in the title, and links that are not
   unsigned HTTPS URLs.
+
+Contractions and possessives such as `What's` or `app's` render as HTML entities,
+so the adapter prints a non-blocking warning with a full-form suggestion (`what
+is`, or `the ... of ...`). Prefer wording without apostrophes; a warning never
+stops rendering.
 
 Copy review is not machine-checkable. Bracketed values such as `[N]` or
 `[$X per core per hour]` are unfilled inputs, and every factual claim must be
@@ -125,6 +137,65 @@ confirmed before submission. Delete a sentence that is not true rather than
 softening it. The Azure template records outstanding claims in `reviewNotes`.
 
 ## Commands
+
+### Refresh copy and version plans
+
+`azure-draft update` refreshes an existing, never-published offer's English copy
+and creates/updates one plan per distinct explicit non-commercial version.
+`latest` is ignored. This does not depend on the catalog's `multiVersion` flag;
+exact patch versions are preserved in Plan names and are not rounded or merged.
+Each Plan renders the shared name, summary and description template with only
+its own version; its name includes the OS. Overlong summaries use the template's
+explicit compact fallback, then undergo the same character-limit validation.
+
+The unversioned legacy `standard` plan is reused for the first eligible version.
+Once versioned, it remains pinned to that version. Other Plan IDs are stable
+version-derived slugs with a collision-resistant suffix. Existing unrelated or
+older Plans are preserved, never deleted. New Plans inherit pricing and technical
+settings only from this offer's existing `standard` plan, without image versions.
+Without a baseline, only Plan overviews are created; pricing and technical setup
+remain separate. `complete` still bootstraps the first rendered `standard` plan;
+use `update` to add all other versions.
+
+```sh
+# Read-only preview; checks seller ownership, app identity and current schemas.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft update \
+  --app activepieces --offer-id ap7k3m9x
+
+# Save only the draft's copy and version Plans.
+mk --env-file .secrets/azure-vmlab.env offer azure-draft update \
+  --app activepieces --offer-id ap7k3m9x --submit
+
+mk --env-file .secrets/azure-vmlab.env offer azure-draft update-status \
+  --offer-id ap7k3m9x --receipt <receipt-path-returned-by-update>
+```
+
+Updates reject uploaded images, published targets, foreign resources and
+unauthorized field changes. An offer-scoped lock prevents concurrent CLI writes;
+the live snapshot is checked again before one non-retried POST. Rotating signed
+Logo URLs are compared by resource path, excluding temporary query credentials.
+Unique receipts
+contain only public Plan metadata and field hashes, never raw backend data.
+An unverified/unknown prior update blocks another update; a confirmed failure
+before POST is recorded as `not-submitted` and does not block a later attempt.
+Status reads once and
+verifies both edited fields and untouched resources. Field persistence and API
+business-validation success are reported separately; no submission, lifecycle,
+image upload, support/contact replacement or private-audience synchronization is
+authorized. After an update, its `update-status` receipt supersedes earlier copy
+snapshots for verification.
+
+Performance: one `update` invocation verifies seller ownership and resolves the
+product once. Before POST it still freshly reads that product's draft tree and
+submission state and rechecks app identity, transaction eligibility and snapshot
+equality. It does not repeat seller/public catalog discovery at this stage.
+Public schemas are cached only in the command's in-memory `UpdateContext`; each
+payload is validated again, and a new invocation fetches fresh schemas. Standalone
+`post` callers without a matching verified context retain full discovery checks.
+No credentials or backend resources are cached on disk, and no safety check or
+POST retry behavior is relaxed.
+
+### Initial creation and legacy setup
 
 ```sh
 # Render locally only; no seller authentication or seller write.
@@ -209,7 +280,8 @@ server-generated durable product UUID.
   selected by its VMLab label and identical ID across all three references.
   This is **Preview Audience**, not plan private audiences. No private-audience
   synchronization resource is permitted.
-- `plan`: one `standard` plan, alias **Activepieces Self-Hosted**, Azure Global
+- `plan`: one `standard` plan, alias rendered from the first eligible application
+  version and OS, Azure Global
   only. `plan-listing` supplies its English name, summary and description.
   No pricing or technical configuration is inferred from another offer.
 - Three `listing-asset` resources: Large, Medium and Small logo slots use the

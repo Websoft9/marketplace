@@ -23,7 +23,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                          ["appid", "cloud", "update_type", "product_code", "label"])
         self.assertIn('description: "appid, e.g. odoo"', inputs)
         self.assertIn('description: "cloud"', inputs)
-        self.assertIn('description: "product code, e.g. xxxx"', inputs)
+        self.assertIn('description: "product code / Azure offer id (required for drafts)"', inputs)
         self.assertIn('description: "Label: force only for the specified code"', inputs)
         mode = inputs.split("      update_type:\n", 1)[1].split("      product_code:", 1)[0]
         self.assertIn("type: choice", mode)
@@ -60,7 +60,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                                       ("Multisite", "product-code", 0)):
             with self.subTest(label=label, code=code):
                 result = subprocess.run(["bash", "-c", script], text=True, capture_output=True,
-                                        env=dict(os.environ, OFFER=label, CODE=code,
+                                        env=dict(os.environ, CLOUD="aws", OFFER=label, CODE=code,
                                                  UPDATE_TYPE="Product information"), timeout=5)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
                 if expected:
@@ -77,7 +77,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                                       ("Both", "Auto", 1)):
             with self.subTest(mode=mode, label=label):
                 result = subprocess.run(["bash", "-e", "-c", script], text=True, capture_output=True,
-                                        env=dict(os.environ, UPDATE_TYPE=mode, OFFER=label, CODE="product-code"),
+                                        env=dict(os.environ, CLOUD="aws", UPDATE_TYPE=mode, OFFER=label, CODE="product-code"),
                                         timeout=5)
                 self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
@@ -178,6 +178,34 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                                         env=dict(os.environ, OFFER=label, CODE=code), timeout=5)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.splitlines(), expected)
+
+    def test_azure_routes_away_from_all_aws_access_and_uses_same_approval(self):
+        self.assertIn("          - azure-vmlab", self.text)
+        for name in ("Check cloud and plan role configuration", "Configure read-only AWS credentials",
+                     "Snapshot public store inventory", "Resolve public offer targets from store facts",
+                     "Build preview", "Generate revision-bound plan", "Summarize plan",
+                     "Check cloud and apply role configuration", "Show actual OIDC subject",
+                     "Configure write AWS credentials", "Submit reviewed plan"):
+            block = self.text.split(f"      - name: {name}\n", 1)[1].split("      - name:", 1)[0]
+            self.assertIn("if: inputs.cloud == 'aws'", block, name)
+        for name in ("Plan existing Azure VMLab offer updates", "Submit reviewed Azure VMLab offer updates"):
+            block = self.text.split(f"      - name: {name}\n", 1)[1].split("      - name:", 1)[0]
+            self.assertIn("if: inputs.cloud == 'azure-vmlab'", block)
+            self.assertIn("AZURE_VMLAB_CLIENT_SECRET:", block)
+            self.assertNotIn("          AZURE_CLIENT_SECRET:", block)
+        script = self.step_script("Submit reviewed Azure VMLab offer updates")
+        self.assertIn('--approve-plan-hash "$plan_hash"', script)
+        self.assertIn('--product-catalog /tmp/opencode/offer-run/product-identities.json', script)
+        self.assertIn('"$GITHUB_RUN_ATTEMPT" != "1"', script)
+        self.assertIn("if: always() && inputs.cloud == 'azure-vmlab'", self.text)
+
+    def test_azure_non_auto_label_is_rejected_before_cloud_access(self):
+        script = self.step_script("Validate workflow inputs")
+        for label, expected in (("Auto", 0), ("Ubuntu", 1), ("Remove label", 1)):
+            result = subprocess.run(["bash", "-e", "-c", script], text=True, capture_output=True,
+                                    env=dict(os.environ, CLOUD="azure-vmlab", OFFER=label, CODE="test1234",
+                                             UPDATE_TYPE="Product information"), timeout=5)
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

@@ -51,49 +51,71 @@
     "logoUrl": "https://libs.websoft9.com/marketplace/azure/vmlab-logo.png",
     "plan": {
       "id": "standard",
-      "name": "Activepieces Self-Hosted",
-      "summary": "No-code automation and AI workflows on your own Azure infrastructure.",
-      "description": "Self-host Activepieces on Azure with Websoft9 application management. Build no-code workflows that connect apps, APIs, and webhooks. Azure infrastructure and third-party service charges are separate. Operating system, image version and software pricing must be configured separately."
+      "name": "{branding.titleTrademark}{versions.choice}{editions.labelSpaced} on Ubuntu 24.04 LTS",
+      "summary": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure infrastructure. Operate it over SSH with native Docker commands, or through the optional Websoft9 Console.",
+      "summaryFallback": "{catalog.trademark} on Azure infrastructure. Operate it over SSH with native Docker commands, or through the optional Websoft9 Console.",
+      "description": "Ubuntu 24.04 LTS (Gen2, Trusted Launch). {catalog.trademark}{editions.labelSpaced}{versions.included} with {catalog.relatedApps | join: ', ', ', '}Nginx and Docker Compose. Ports 80/443 for the application, 22 for SSH, 9000 for the optional Console. Commercial editions and managed databases are not included. Billed per vCPU hour after a one-month trial."
     }
   },
   "listingCopy": {
-    "name": "{branding.titleTrademark} on Azure - Preconfigured, Hardened, Ready in Minutes",
-    "searchResultsSummary": "{catalog.summary}",
-    "shortDescription": "{versions.multi ? 'Choose from ' : 'Deploy '}{catalog.trademark}{versions.choice}{versions.multi ? ' at launch' : ''} for self-hosting on Azure. Use Websoft9 Console to manage HTTPS, backups, monitoring, upgrades, and rollback.",
+    "name": "{branding.titleTrademark} on Azure - Ready in Minutes",
+    "searchResultsSummary": "Set up {catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} from the browser with optional SSH; manage HTTPS, backups and monitoring in a web console, with SLA-backed support.",
+    "searchResultsSummaryFallback": "Set up {catalog.trademark} from the browser with optional SSH; manage HTTPS, backups and monitoring in a web console, with SLA-backed support.",
+    "shortDescription": "Pre-configured, customizable, secure, one-click to deploy {catalog.trademark}{versions.choice}{editions.labelSpaced} from the browser with optional SSH; manage HTTPS, backups and monitoring in a web console, with SLA-backed support.",
     "descriptionSections": [
       {
         "heading": "",
-        "text": "Deploy {catalog.trademark}{editions.labelSpaced} quickly and securely on Azure with this hardened Virtual Machine image. Integrated Websoft9 Hosting Platform Console gives you one-click HTTPS setup, automated backups, real-time monitoring, upgrade rollback, application lifecycle management, and access to a built-in app store for rapid template deployment."
+        "text": "{catalog.overview} This Azure image runs {catalog.trademark}{versions.choice}{editions.labelSpaced} built for production in your own subscription, rebuilt monthly and versioned per release. Operate it over SSH with the native Docker CLI, or from the Websoft9 Console, whichever your team prefers."
       },
       {
-        "heading": "Highlights",
+        "heading": "Why it stays yours",
         "items": [
-          "Upstream release in a hardened image, unmodified and no lock-in, with cloud-native deployment powered by Docker containers for easy management, portability, and scalable operation on Azure.",
-          "Websoft9 Console: HTTPS setup, automated backups, monitoring, upgrade rollback, and application lifecycle management; SSH optional.",
-          "AI-driven operations: Supports integration with OpenCode, GitHub Copilot, and other AIOps tools."
+          "Stock {catalog.trademark}{editions.labelSpaced}: pure upstream release, unmodified core, standard extension paths.",
+          "Your database, your data: bundled database or your own managed instance; database and application files stay in your account.",
+          "Upgrade on your schedule: every release is versioned and dated, with documented upgrade and rollback steps.",
+          "No Console dependency: {catalog.trademark} runs as a plain Docker Compose stack, so stopping the Console does not stop {catalog.trademark}.",
+          "Bring your own tools: your modules, AI agents and automation connect through standard interfaces, scoped to what you allow."
         ]
       },
       {
-        "heading": "What is included?",
-        "text": "{catalog.trademark}{editions.labelSpaced}{versions.included}, {catalog.relatedApps | join: ', ', ', '}Docker, Websoft9{versions.websoft9Spaced}."
-      },
-      {
-        "heading": "Getting started",
-        "text": "To get started, simply use your local web browser to access the Websoft9 Console:",
+        "heading": "What is included",
         "items": [
-          "Open http://VM_Public_IP:9000 to launch the setup wizard.",
-          "For public application access and domain binding, ports 80 (HTTP) and 443 (HTTPS) are required. Port 9000 is used for Console setup and management; restrict it to trusted IPs.",
-          "No need to SSH into the VM for standard setup—everything is managed visually in Websoft9 Console."
-        ],
-        "afterText": "The process is fast, intuitive, and designed for all users. Follow the application guide to configure access and complete initial setup."
+          "{catalog.trademark}{editions.labelSpaced}{versions.included}, from the upstream release.",
+          "{catalog.relatedApps ? 'Related components: ' : 'See the application guide for component details.'}{catalog.relatedApps | join: ', '}",
+          "Nginx, Docker Engine and Docker Compose.",
+          "Websoft9 Console for lifecycle operations — optional."
+        ]
       },
       {
-        "heading": "About {catalog.trademark}",
-        "text": "{catalog.overview}"
+        "heading": "Usage instructions",
+        "items": [
+          "1. Launch the instance and note its public IP.",
+          "2. Open https://<public-ip>:9000 and finish the Console setup wizard.",
+          "3. Initialize {catalog.trademark} in the Console — it creates or connects the database and shows the app URL."
+        ]
       },
       {
-        "heading": "Use Cases",
-        "text": "{catalog.usecases | join: ', '}"
+        "heading": "Your data and updates",
+        "text": "The image is kept current, and your data stays with you.",
+        "items": [
+          "Updates: monthly rebuilds; security fixes in 5 business days; validated updates, no rebuild.",
+          "Database: built in on the VM, or use Azure Cloud Database instead.",
+          "Application data: stored in the native Docker volume data directory.",
+          "Backups: scheduled in the web console — volume-level and incremental; verify a restore before production."
+        ]
+      },
+      {
+        "heading": "Security",
+        "items": [
+          "Runs as a single-tenant VM in your subscription; no shared hosts or databases.",
+          "Exposed ports 80/443, 9000 for console (optional); the database port is not internet-facing.",
+          "You create the {catalog.trademark} administrator on first launch; SSH is key-based and root login is disabled.",
+          "Your data, backups and logs stay in your subscription; Azure disk encryption, NSG and RBAC apply as usual."
+        ]
+      },
+      {
+        "heading": "Free 24/7 support",
+        "text": "Free 24/7 support, Covers the image, first login, bundled components and upgrades. Not covered: custom development, third-party modules, changes outside the VM."
       },
       {
         "heading": "Trademark statement",
@@ -114,7 +136,9 @@
     "supportWebsite": "{vendor.supportWebsite}"
   },
   "reviewNotes": [
-    "Copy follows the user-supplied Azure listing structure. Hardening, HTTPS automation, backups, real-time monitoring, rollback, container deployment and AIOps integrations require image/capability review before publication; draft copy is not verification.",
+    "Copy follows the finalized list-sample.md. Production readiness, monthly rebuilds, five-business-day security fixes, HTTPS setup, backups, rollback, database isolation, SSH configuration and free 24/7 support require per-image and service verification before publication; draft copy is not verification.",
+    "Ubuntu 24.04 LTS, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Related catalog apps are not proof of bundled components. Verify database support, initialization behavior, volume names and Console independence for each app; not all software uses a database or a volume named {catalog.id}_data.",
+    "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. azure-draft update renders one plan per explicit non-commercial version, excluding latest, with the exact version in each plan name. complete bootstraps the first rendered standard plan. Technical configuration is unchanged; SSH text does not establish port 22 access.",
     "Application versions and the Websoft9 release come from the configured version source, never from a hardcoded Odoo example. Version availability and multiVersion curation are not proof of inclusion in a VM image.",
     "Edition labels, title branding and multi-version curation reuse app-special-cases.json. Alias and body copy keep the catalog trademark; only the public title uses branding.titleTrademark.",
     "Initial draft creation includes copy only. The separate complete command can add standard legal terms, categories, explicitly authorized reference contacts and preview audience, logos and plan overview. Images, versions and prices remain separate.",

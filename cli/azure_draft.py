@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -32,23 +33,64 @@ LISTING_FIELDS = {
     "shortDescription": {"max": 256},
     "description": {"max": 5000},
 }
-# The renderer emits only these block tags. Azure also supports b/i/br/ol, but
+# Plan picker copy: name is the label customers choose (200), summary is the
+# Marketplace line for that plan (150), description is the Azure Portal plan
+# details and is unbounded. Same Marketplace limits, not schema values.
+PLAN_FIELDS = {
+    "name": {"max": 200},
+    "summary": {"max": 150},
+    "description": {"max": None},
+}
+# The renderer emits bold headings and these block tags. Azure also supports i/br/ol, but
 # authored copy stays inside the rendered set so unsupported markup is caught
 # locally instead of reaching the page as literal text.
-DESCRIPTION_TAGS = {"h3", "p", "ul", "li"}
+DESCRIPTION_TAGS = {"b", "p", "ul", "li"}
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\uFE0F]")
 HTML_TAG = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)")
+STYLE_APOSTROPHE = re.compile(r"\b([A-Za-z]+)(['\u2019])(s|t|re|ve|ll|d|m)\b")
+CONTRACTIONS = {
+    "what's": "what is", "it's": "it is", "that's": "that is", "there's": "there is",
+    "here's": "here is", "let's": "let us", "don't": "do not", "doesn't": "does not",
+    "isn't": "is not", "aren't": "are not", "wasn't": "was not", "can't": "cannot",
+    "won't": "will not", "you're": "you are", "we're": "we are", "they're": "they are",
+    "i'm": "I am", "you'll": "you will", "we'll": "we will", "you've": "you have",
+    "we've": "we have", "you'd": "you would", "we'd": "we would",
+}
 
 
 def schema(kind):
     return f"{SCHEMA_BASE}{kind}/{azure.API_VERSION}"
 
 
-def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
-          template_path: Path = TEMPLATE, version_options: list[str] | None = None,
-          websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES) -> dict:
-    if not OFFER_ID.fullmatch(offer_id):
-        raise ValueError("offer id must be exactly 8 lowercase letters or digits")
+def copy_style_warnings(value):
+    """Suggest full forms instead of contractions and possessives."""
+    issues = []
+    for match in STYLE_APOSTROPHE.finditer(value):
+        phrase = match.group(0)
+        normalized = phrase.casefold().replace("\u2019", "'")
+        if normalized in CONTRACTIONS:
+            issues.append(f'"{phrase}" -> "{CONTRACTIONS[normalized]}"')
+        elif normalized.endswith("'s"):
+            issues.append(f'possessive "{phrase}" -> rewrite as "the ... of ..." or use a plural/attributive form')
+        else:
+            issues.append(f'"{phrase}" -> use the full form')
+    return issues
+
+
+def warn_copy_style(values):
+    """Warn, never fail: rendered text is HTML-escaped, so apostrophes become entities."""
+    seen = set()
+    for value in values:
+        for issue in copy_style_warnings(value):
+            if issue not in seen:
+                seen.add(issue)
+                print(f"warning: copy uses {issue}; prefer wording without apostrophes", file=sys.stderr)
+
+
+def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
+                     template_path: Path = TEMPLATE, version_options: list[str] | None = None,
+                     websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES) -> tuple[dict, dict]:
+    """Shared application context for offer copy and individual plan copy."""
     for field in ("id", "trademark", "summary", "overview"):
         if not isinstance(item.get(field), str) or not item[field].strip():
             raise ValueError(f"catalog.{field} must be non-empty text")
@@ -92,26 +134,44 @@ def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
     versions["websoft9Spaced"] = f" {platform_version}" if platform_version else ""
     roots = {"catalog": catalog, "vendor": vendor, "versions": versions,
              "branding": branding_values(catalog, special_cases), "editions": edition_values(catalog, special_cases)}
+    return template, roots
+
+
+def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
+          template_path: Path = TEMPLATE, version_options: list[str] | None = None,
+          websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES) -> dict:
+    if not OFFER_ID.fullmatch(offer_id):
+        raise ValueError("offer id must be exactly 8 lowercase letters or digits")
+    template, roots = template_context(item, vendor_path, template_path, version_options,
+                                       websoft9_version, special_cases_path)
     copy = template["listingCopy"]
     text = lambda value: format_template(value, roots)
     description = []
+    rendered = []
     for section in copy["descriptionSections"]:
         if (set(section) - {"heading", "text", "items", "afterText"}
                 or "heading" not in section or not ({"text", "items"} & set(section))):
             raise ValueError("invalid Azure description section")
         heading = text(section["heading"])
+        rendered.append(heading)
         if set(section) == {"heading", "text"} and not text(section["text"]).strip():
             continue
         if heading:
-            description.append(f"<h3>{html.escape(heading)}</h3>")
+            description.append(f"<p><b>{html.escape(heading)}</b></p>")
         if "text" in section:
-            description.append(f"<p>{html.escape(text(section['text']))}</p>")
+            body = text(section["text"])
+            rendered.append(body)
+            description.append(f"<p>{html.escape(body)}</p>")
         if "items" in section:
             if not isinstance(section["items"], list) or not section["items"]:
                 raise ValueError("Azure description items must be a non-empty array")
-            description.append("<ul>" + "".join(f"<li>{html.escape(text(value))}</li>" for value in section["items"]) + "</ul>")
+            items = [text(value) for value in section["items"]]
+            rendered.extend(items)
+            description.append("<ul>" + "".join(f"<li>{html.escape(value)}</li>" for value in items) + "</ul>")
         if "afterText" in section:
-            description.append(f"<p>{html.escape(text(section['afterText']))}</p>")
+            after = text(section["afterText"])
+            rendered.append(after)
+            description.append(f"<p>{html.escape(after)}</p>")
     listing = {
         "$schema": schema("listing"),
         "resourceName": "newListing",
@@ -127,6 +187,11 @@ def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
         "privacyPolicyLink": text(copy["privacyPolicyUrl"]),
         "globalSupportWebsite": text(copy["supportWebsite"]),
     }
+    if len(listing["searchResultSummary"]) > LISTING_FIELDS["searchResultSummary"]["max"] and copy.get("searchResultsSummaryFallback"):
+        listing["searchResultSummary"] = text(copy["searchResultsSummaryFallback"])
+    rendered.extend([listing["title"], listing["searchResultSummary"], listing["shortDescription"],
+                     *(link["displayText"] for link in listing["generalLinks"])])
+    warn_copy_style(rendered)
     payload = {"$schema": schema("configure"), "resources": [
         {"$schema": schema("product"), "resourceName": "newProduct",
          "identity": {"externalId": offer_id}, "type": "azureVirtualMachine",
@@ -134,6 +199,17 @@ def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
     ]}
     validate_payload(payload)
     return payload
+
+
+def validate_plan_listing(listing):
+    for field, spec in PLAN_FIELDS.items():
+        value = listing.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"plan.{field} must be non-empty text")
+        if spec["max"] and len(value) > spec["max"]:
+            raise ValueError(f"plan.{field} exceeds {spec['max']} characters")
+        if re.search(r"\{(?:catalog|branding|versions|editions|vendor)\.", value):
+            raise ValueError(f"plan.{field} contains unrendered placeholders")
 
 
 def validate_payload(payload):

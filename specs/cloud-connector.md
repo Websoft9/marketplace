@@ -143,8 +143,12 @@ Read-only product queries and local matrix generation are supported. The
 separate `mk offer azure-draft` command can create new VMLab VM product/listing
 drafts and complete approved setup (terms, contacts, preview audience, logos,
 plan overview), plus explicit draft pricing/technical settings; see
-[azure-vm-draft.md](azure-vm-draft.md). Azure plan/apply and
-publication remain unsupported for both publishers.
+[azure-vm-draft.md](azure-vm-draft.md). Existing VMLab offers also support the
+separate `mk offer azure-update plan|apply` adapter in `offer-update.yml`; see
+[azure-offer-update.md](azure-offer-update.md). It saves draft configuration only,
+with protected Environment approval. Automatic publication remains unsupported
+for both publishers; the generic AWS `offer plan|apply` commands are not Azure
+commands.
 
 ### VMLab account isolation
 

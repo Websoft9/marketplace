@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import uuid
+import fcntl
+import re
 from pathlib import Path
 
 import click
 
-from .. import azure_draft, azure_draft_setup, azure_draft_plan, azure_market, catalog_data, catalog_file, env_file
+from .. import azure_draft, azure_draft_setup, azure_draft_plan, azure_draft_update, azure_market, catalog_data, catalog_file, env_file
 from ..marketplace import CATALOG_URL, VERSIONS_URL
 from ..offer import ROOT, digest
 
@@ -62,6 +65,90 @@ def create_command(app, offer_id, catalog, versions, websoft9_version, submit):
                                  expected=receipt_text.encode())
             result["receiptPath"] = str(receipt_path)
         click.echo(json.dumps(result, indent=2))
+    except (ValueError, OSError, azure_market.InventoryError) as error:
+        raise click.ClickException(str(error)) from None
+
+
+@azure_draft_command.command("update")
+@click.option("--app", required=True, help="Application ID matching the existing offer.")
+@click.option("--offer-id", required=True, help="Existing, never-published VM draft ID.")
+@click.option("--catalog", default=CATALOG_URL, metavar="SOURCE", help="Published catalog URL or local JSON.")
+@click.option("--versions", default=VERSIONS_URL, metavar="SOURCE", help="Explicit application versions; latest is excluded.")
+@click.option("--submit", is_flag=True, help="Save draft copy and version plans; never publish.")
+def update_command(app, offer_id, catalog, versions, submit):
+    """Refresh copy and create/update one plan per explicit application version."""
+    lock = None
+    try:
+        if not azure_draft.OFFER_ID.fullmatch(offer_id):
+            raise ValueError("invalid offer id")
+        directory = ROOT / "data" / ".work" / "azure-vmlab"
+        if submit:
+            directory.mkdir(parents=True, exist_ok=True)
+            lock = (directory / f"{offer_id}-update.lock").open("a")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("another draft update is in progress") from None
+        # A new operation must not conceal a prior timed-out or unverified write.
+        for path in directory.glob(f"{offer_id}-update-*.json"):
+            if not re.fullmatch(re.escape(offer_id) + r"-update-[0-9a-f]{32}\.json", path.name):
+                continue
+            previous = json.loads(path.read_text())
+            if not previous.get("resourceFieldsVerified") and previous.get("requestState") != "not-submitted":
+                raise ValueError("unverified update receipt exists; use update-status before updating again")
+        _, by_id = catalog_data.load_catalog(catalog)
+        if app not in by_id:
+            raise ValueError(f"application {app!r} is not in the catalog")
+        values = azure_draft_update.explicit_versions(catalog_data.load_versions(versions).get(app, []))
+        token = azure_market._access_token(60, "azure-vmlab")
+        context = azure_draft_update.UpdateContext()
+        tree, payload, metadata = azure_draft_update.prepare(offer_id, by_id[app], values, token, context=context)
+        azure_draft_update.validate(payload, tree, by_id[app], values, offer_id)
+        azure_draft_setup.validate_current_schemas(payload, documents=context.schemas)
+        if submit:
+            path = directory / f"{offer_id}-update-{uuid.uuid4().hex}.json"
+            record = {**metadata, "requestState": "prepared-outcome-unknown",
+                      "verificationExpectations": azure_draft_update.expectations(payload, tree)}
+            text = json.dumps(record, indent=2) + "\n"
+            catalog_file.replace(path, text, expected=None)
+            try:
+                response = azure_draft_update.post(payload, tree, by_id[app], values, offer_id, token, context=context)
+            except azure_draft_update.PreflightError:
+                record["requestState"] = "not-submitted"
+                catalog_file.replace(path, json.dumps(record, indent=2) + "\n", expected=text.encode())
+                raise
+            record.update(response)
+            record["requestState"] = "accepted"
+            catalog_file.replace(path, json.dumps(record, indent=2) + "\n", expected=text.encode())
+            metadata.update({**response, "submitted": True, "receiptPath": str(path)})
+        else:
+            metadata["submitted"] = False
+        click.echo(json.dumps(metadata, indent=2))
+    except (ValueError, OSError, azure_market.InventoryError) as error:
+        raise click.ClickException(str(error)) from None
+    finally:
+        if lock is not None:
+            lock.close()
+
+
+@azure_draft_command.command("update-status")
+@click.option("--offer-id", required=True, help="Offer ID used by update.")
+@click.option("--receipt", required=True, type=click.Path(path_type=Path, exists=True), help="Sanitized receipt from update.")
+def update_status_command(offer_id, receipt):
+    """Read job status once and verify all requested and preserved resource fields."""
+    try:
+        old = receipt.read_bytes()
+        record = json.loads(old)
+        if (not azure_draft.OFFER_ID.fullmatch(offer_id) or record.get("platform") != "azure-vmlab"
+                or record.get("offerId") != offer_id):
+            raise ValueError("update receipt identity mismatch")
+        if not record.get("jobId"):
+            raise ValueError("update outcome is unknown; inspect Partner Center before retrying")
+        token = azure_market._access_token(60, "azure-vmlab")
+        status = azure_draft_update.verify(record, token)
+        record.update(status)
+        catalog_file.replace(receipt, json.dumps(record, indent=2) + "\n", expected=old)
+        click.echo(json.dumps({k: v for k, v in record.items() if k != "verificationExpectations"}, indent=2))
     except (ValueError, OSError, azure_market.InventoryError) as error:
         raise click.ClickException(str(error)) from None
 

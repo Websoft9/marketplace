@@ -28,6 +28,17 @@ EntityId and an explicitly reviewed plan.
 
 ## Manual GitHub Actions apply workflow
 
+The cloud choices are **aws** and **azure-vmlab**. The AWS field-group,
+resolution and ChangeSet rules below are unchanged. Azure uses a separate
+existing-offer adapter: drafts require an explicit `product_code`/Offer ID and
+refresh all template configuration regardless of update type; published offers
+update only the selected Offer field group, never write any plan, and show
+suggested plan `name`, `summary`, `description` in the summary. Label must remain
+Auto. Both branches retain artifacts and protected Environment approval. Azure
+saves Partner Center draft configuration only, without automatic publication.
+See [azure-offer-update.md](azure-offer-update.md) for the complete Azure contract,
+credentials, redaction and recovery rules. The remaining section describes AWS.
+
 `.github/workflows/offer-update.yml` runs manually for one
 application and one cloud. The form has `appid`, `cloud`, `update_type`,
 `product_code` and `label`; there is no display-name override. `update_type`

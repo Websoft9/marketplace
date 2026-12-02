@@ -11,7 +11,7 @@ from unittest import mock
 
 from click.testing import CliRunner
 
-from cli import azure_draft, azure_draft_setup as setup
+from cli import azure_draft, azure_draft_setup as setup, azure_draft_update
 from cli.cli import cli
 from cli.commands import azure_draft as commands
 from cli.offer import read_json
@@ -42,6 +42,9 @@ class AzureDraftSetupTests(unittest.TestCase):
     def setUp(self):
         self.target = target_tree()
         self.settings = read_json(azure_draft.TEMPLATE)["draftSetup"]
+        rendered = azure_draft_update.render_plans({"id": "activepieces", "trademark": "Activepieces",
+                                                   "summary": "Automation", "overview": "No-code workflow automation."}, ["0.92.3"])[0]
+        self.settings["plan"] = {"id": "standard", **{field: rendered[field] for field in azure_draft.PLAN_FIELDS}}
         self.contacts = {field: copy.deepcopy(CONTACT) for field in ("supportContact", "engineeringContact")}
         self.audience = {"type": "subscription", "id": SUBSCRIPTION, "label": "VMLab"}
         self.payload = setup.build(self.target, self.contacts, self.audience, self.settings)
@@ -63,7 +66,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         self.assertEqual(listing["description"], self.target["resources"][0]["description"])
         self.assertEqual(availability["previewAudiences"], [self.audience])
         self.assertEqual(plan["identity"], {"externalId": "standard"})
-        self.assertEqual(plan_listing["name"], "Activepieces Self-Hosted")
+        self.assertEqual(plan_listing["name"], "Activepieces 0.92.3 on Ubuntu 24.04 LTS")
         self.assertEqual([r["url"] for r in self.payload["resources"][5:]], [setup.LOGO_URL] * 3)
 
     def test_reference_consensus_and_one_vmlab_subscription(self):
@@ -93,6 +96,16 @@ class AzureDraftSetupTests(unittest.TestCase):
         for value in (*CONTACT.values(), SUBSCRIPTION):
             self.assertNotIn(value, encoded)
         self.assertNotIn("url", expectations[-1]["fieldHashes"])
+
+    def test_plan_copy_limits(self):
+        for field, limit in (("name", 200), ("summary", 150)):
+            payload = copy.deepcopy(self.payload)
+            payload["resources"][4][field] = "x" * (limit + 1)
+            with self.assertRaisesRegex(ValueError, f"plan.{field} exceeds"):
+                setup.validate(payload, PRODUCT)
+        payload = copy.deepcopy(self.payload)
+        payload["resources"][4]["description"] = "x" * 20000
+        setup.validate(payload, PRODUCT)
 
     def test_reject_extra_resources_or_fields(self):
         for field in ("lifecycleState", "prices", "privateAudiences"):

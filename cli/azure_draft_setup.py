@@ -128,6 +128,13 @@ def prepare(offer_id, token, timeout=60):
         refs.append(get_tree(seller[prefix + external_id]["id"], token, timeout))
     contacts, audience = reference_details(refs)
     setup = read_json(draft.TEMPLATE)["draftSetup"]
+    # complete is the legacy single-plan bootstrap; update adds all version plans.
+    from . import catalog_data, azure_draft_update
+    from .marketplace import CATALOG_URL, VERSIONS_URL
+    _, applications = catalog_data.load_catalog(CATALOG_URL)
+    releases = catalog_data.load_versions(VERSIONS_URL).get("activepieces", [])
+    rendered = azure_draft_update.render_plans(applications["activepieces"], releases)[0]
+    setup["plan"] = {"id": "standard", **{field: rendered[field] for field in draft.PLAN_FIELDS}}
     # Category key observed in VMLab Mattermost; display label verified in Microsoft taxonomy.
     expected_categories = {"it-and-management-tools": ["business-applications"]}
     if resource(refs[1], "property", kind="azureVM").get("categories") != expected_categories:
@@ -216,6 +223,7 @@ def validate(payload, product_id):
             or plan["azureRegions"] != ["azureGlobal"] or plan_listing["plan"] != {"resourceName": "setupPlan"}
             or plan_listing["kind"] != "azureVM-plan" or plan_listing["languageId"] != "en-us"):
         raise ValueError("unexpected plan overview")
+    draft.validate_plan_listing(plan_listing)
     for row, logo_type in zip(payload["resources"][5:], LOGO_TYPES):
         if (row["type"] != logo_type or row["url"] != LOGO_URL or row["listing"] != listing["id"]
                 or row["kind"] != "azure" or row["languageId"] != "en-us"):
@@ -228,19 +236,23 @@ def post(payload, token, timeout=60):
     return draft._post_validated(payload, token, timeout)
 
 
-def validate_current_schemas(payload, timeout=60):
-    """Fetch public Microsoft schemas without credentials; never expose validation input."""
+def validate_current_schemas(payload, timeout=60, documents=None):
+    """Validate every payload; optionally reuse public schemas within one operation."""
     instances = [payload, *payload["resources"]]
-    documents = {}
+    documents = {} if documents is None else documents
+    registered = set()
     registry = Registry()
     for instance in instances:
         uri = instance["$schema"]
-        if uri in documents:
+        if uri in registered:
             continue
-        document = azure._request_json(uri, timeout=timeout, context="Read public setup schema")
+        document = documents.get(uri)
+        if document is None:
+            document = azure._request_json(uri, timeout=timeout, context="Read public setup schema")
         if document.get("$id") != uri:
             raise ValueError("public schema identity mismatch")
         documents[uri] = document
+        registered.add(uri)
         registry = registry.with_resource(uri, Resource.from_contents(document))
         for definition in document.get("$defs", {}).values():
             if isinstance(definition, dict) and definition.get("$id"):
