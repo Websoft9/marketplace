@@ -51,7 +51,9 @@ class AzureOfferUpdateTests(unittest.TestCase):
         self.assertEqual(len(suggestions), 2)
         for suggestion in suggestions:
             self.assertTrue(set(draft.PLAN_FIELDS) <= suggestion.keys())
-            self.assertIn(suggestion["version"], suggestion["name"])
+            self.assertIn(suggestion["displayVersion"], suggestion["name"])
+            if suggestion["version"] != suggestion["displayVersion"]:
+                self.assertNotIn(suggestion["version"], suggestion["name"])
         self.assertNotIn("cloudSolutionProviderContact", payload["resources"][0])
         self.assertEqual(payload["resources"][0]["supportContact"], CONTACT)
 
@@ -88,7 +90,8 @@ class AzureOfferUpdateTests(unittest.TestCase):
         before = copy.deepcopy(self.tree)
         payload, _ = self.build()
         listing = setup.resource(payload, "plan-listing", plan=PLAN)
-        self.assertIn("0.93.0", listing["name"])
+        self.assertIn("0.93", listing["name"])
+        self.assertNotIn("0.93.0", listing["name"])
         self.assertNotIn("0.01.0", json.dumps(payload))
         self.assertEqual(self.tree, before)
 
@@ -106,7 +109,8 @@ class AzureOfferUpdateTests(unittest.TestCase):
         payload, _ = self.build(values=["0.93.0"])
         listings = [row for row in payload["resources"] if service.updates.kind(row) == "plan-listing"]
         self.assertEqual(len(listings), 2)
-        self.assertTrue(all("0.93.0" in row["name"] for row in listings))
+        self.assertTrue(all("0.93" in row["name"] for row in listings))
+        self.assertFalse(any("0.93.0" in row["name"] for row in listings))
         self.assertFalse(any("lifecycleState" in row for row in payload["resources"]))
 
     def test_images_preserved_not_copied_to_new_plans_or_exposed(self):

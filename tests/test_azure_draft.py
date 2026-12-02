@@ -99,6 +99,28 @@ class AzureDraftTests(unittest.TestCase):
         for heading in ("Why it stays yours", "What is included", "Usage instructions", "Your data and updates", "Security", "Free 24/7 support", "Trademark statement"):
             self.assertIn(f"<p><b>{html.escape(heading)}</b></p>", listing["description"])
 
+    def test_search_summary_and_short_description_share_display_version(self):
+        item = {**ITEM, "hasEnterprise": True}
+        listing = service.build(item, "test1234", version_options=["0.92.3"])["resources"][1]
+        for field in ("searchResultSummary", "shortDescription"):
+            self.assertIn("Activepieces 0.92 Community Edition", listing[field])
+            self.assertNotIn("0.92.3", listing[field])
+        self.assertLessEqual(len(listing["searchResultSummary"]), 150)
+        odoo = {"id": "odoo", "trademark": "Odoo", "summary": "ERP", "overview": "ERP.", "hasEnterprise": True}
+        multi = service.build(odoo, "test1234", version_options=["19.0.1", "18.0.2"])["resources"][1]
+        for field in ("searchResultSummary", "shortDescription"):
+            self.assertIn("Odoo 19.0 or 18.0 Community Edition", multi[field])
+            self.assertNotIn("19.0.1", multi[field])
+
+    def test_long_name_search_summary_fallback_keeps_display_version(self):
+        item = {"id": "wordpresspro", "trademark": "WordPress with Cache",
+                "summary": "Caching", "overview": "Cache.", "hasEnterprise": True}
+        listing = service.build(item, "test1234", version_options=["6.8.2"])["resources"][1]
+        for field in ("searchResultSummary", "shortDescription"):
+            self.assertIn("WordPress with Cache 6.8 Community Edition", listing[field])
+            self.assertNotIn("6.8.2", listing[field])
+        self.assertLessEqual(len(listing["searchResultSummary"]), 150)
+
     def test_branding_and_edition_exceptions_keep_real_trademark_in_alias_and_body(self):
         for app, trademark, edition in (("mongodb", "MongoDB", "Community Server"), ("redis", "Redis", "Open Source"),
                                          ("graylog", "Graylog", "Open"), ("milvus", "Milvus", "Standalone")):

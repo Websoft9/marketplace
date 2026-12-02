@@ -8,7 +8,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 
 from . import azure_draft as draft, azure_draft_plan as plans, azure_draft_setup as setup
-from .offer import digest, format_template
+from .offer import digest, display_version, format_template
 
 
 class PreflightError(ValueError):
@@ -51,22 +51,35 @@ def version_plan_id(version):
 
 def render_plans(item, values, template_path=draft.TEMPLATE):
     versions = explicit_versions(values)
+    # Plan copy shows the same two-component display version as the offer copy.
+    # Two releases that collapse to one label would produce indistinguishable
+    # Plans, so refuse that request instead of merging or duplicating them.
+    displays = {}
+    for version in versions:
+        display = display_version(version)
+        if display in displays:
+            raise ValueError(
+                f"versions {displays[display]} and {version} share display version {display}; "
+                "keep one release per displayed version before creating plans")
+        displays[display] = version
     template, roots = draft.template_context(item, template_path=template_path)
     source = template["draftSetup"]["plan"]
     result = []
     for version in versions:
+        display = display_version(version)
         context = copy.deepcopy(roots)
-        context["versions"].update({"version": version, "choice": " " + version,
-                                    "included": " " + version, "selection": "", "multi": False,
-                                    "shortChoices": version})
+        context["versions"].update({"version": display, "choice": " " + display,
+                                    "included": " " + display, "selection": "", "multi": False,
+                                    "shortChoices": display})
         text = {field: format_template(source[field], context) for field in draft.PLAN_FIELDS}
         if len(text["summary"]) > draft.PLAN_FIELDS["summary"]["max"] and source.get("summaryFallback"):
             text["summary"] = format_template(source["summaryFallback"], context)
         draft.validate_plan_listing(text)
         draft.warn_copy_style(text.values())
-        if not re.search(r"(?<![A-Za-z0-9.])" + re.escape(version) + r"(?![A-Za-z0-9.])", text["name"]):
-            raise ValueError("each plan name must contain its exact application version")
-        result.append({"id": version_plan_id(version), "version": version, **text})
+        if not re.search(r"(?<![A-Za-z0-9])" + re.escape(display) + r"(?![A-Za-z0-9.])", text["name"]):
+            raise ValueError("each plan name must contain its application display version")
+        result.append({"id": version_plan_id(version), "version": version,
+                       "displayVersion": display, **text})
     return result
 
 
@@ -137,8 +150,10 @@ def build(tree, item, values, offer_id):
             # A previously versioned standard plan stays pinned when new releases arrive.
             title_trademark = draft.template_context(item)[1]["branding"]["titleTrademark"]
             for rendered in generated:
-                if re.match(re.escape(title_trademark)
-                            + r"\s+" + re.escape(rendered["version"]) + r"(?:\s|$)", old_name):
+                # Match the display label, while still accepting a previously
+                # saved patch release such as 0.92.3 for the 0.92 Plan.
+                if re.match(re.escape(title_trademark) + r"\s+"
+                            + re.escape(rendered["displayVersion"]) + r"(?:[.\s]|$)", old_name):
                     baseline_version = rendered["version"]
                     break
     mapping = []

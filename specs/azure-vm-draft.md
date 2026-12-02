@@ -109,7 +109,11 @@ per-product copy file does not need to repeat limits or rules.
 Plan picker copy follows the same kind of limits: `name` ≤ 200 characters (the
 plan label customers choose), `summary` ≤ 150 (the Marketplace line for that
 plan) and `description` unbounded (Azure Portal plan details). The VM schema
-does not restate them; confirm in Partner Center.
+does not restate them; confirm in Partner Center. Plan copy uses the same
+two-component application display version as the search summary and short
+description, so all three customer-facing fields agree. The compact search
+summary fallback keeps that version instead of dropping it when the primary
+sentence is too long.
 
 Sources: the VM Offer listing page fixes Name at 200 characters or fewer and
 forbids emojis; the `2026-11-01` listing schema enforces only `title` ≤ 200 and
@@ -151,11 +155,15 @@ softening it. The Azure template records outstanding claims in `reviewNotes`.
 
 `azure-draft update` refreshes an existing, never-published offer's English copy
 and creates/updates one plan per distinct explicit non-commercial version.
-`latest` is ignored. This does not depend on the catalog's `multiVersion` flag;
-exact patch versions are preserved in Plan names and are not rounded or merged.
-Each Plan renders the shared name, summary and description template with only
-its own version; its name includes the OS. Overlong summaries use the template's
-explicit compact fallback, then undergo the same character-limit validation.
+`latest` is ignored. This does not depend on the catalog's `multiVersion` flag.
+Plan names, summaries and descriptions use the same two-component application
+display version as the offer copy; exact releases still determine Plan IDs and
+are recorded in receipts. Two releases that collapse to the same display
+version (for example `0.92.3` and `0.92.4`) are rejected rather than given
+identical Plan names. Each Plan renders the shared name, summary and description
+template with only its own version; its name includes the OS. Overlong summaries
+use the template's explicit compact fallback, then undergo the same
+character-limit validation.
 
 The unversioned legacy `standard` plan is reused for the first eligible version.
 Once versioned, it remains pinned to that version. Other Plan IDs are stable

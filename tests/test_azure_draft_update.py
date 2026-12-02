@@ -57,11 +57,13 @@ class AzureDraftUpdateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 service.explicit_versions(values)
 
-    def test_each_explicit_patch_gets_a_plan_without_multiversion_flag(self):
-        result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.92.4", "latest"])
+    def test_each_display_version_gets_a_plan_without_multiversion_flag(self):
+        result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.91.0", "latest"])
         self.assertEqual(len(result), 2)
-        self.assertIn("0.92.3", result[0]["name"])
-        self.assertIn("0.92.4", result[1]["name"])
+        self.assertIn("Activepieces 0.92 Community Edition", result[0]["name"])
+        self.assertIn("Activepieces 0.91 Community Edition", result[1]["name"])
+        self.assertNotIn("0.92.3", result[0]["name"])
+        self.assertNotIn("0.92.3", result[0]["description"])
         self.assertNotEqual(result[0]["id"], result[1]["id"])
         for plan in result:
             self.assertIn("Ubuntu 26.04 LTS", plan["name"])
@@ -69,6 +71,21 @@ class AzureDraftUpdateTests(unittest.TestCase):
             self.assertNotIn("latest", plan["name"])
             self.assertNotIn("for selection", plan["description"])
             self.assertNotIn("{", plan["description"])
+
+    def test_patch_versions_sharing_one_display_version_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "share display version 0.92"):
+            service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.92.4"])
+        with self.assertRaisesRegex(ValueError, "share display version 2.12"):
+            service.render_plans({**ITEM, "hasEnterprise": True}, ["2.12.0", "2.12.1"])
+
+    def test_plan_summary_keeps_display_version_even_in_fallback(self):
+        result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3"])[0]
+        self.assertIn("Activepieces 0.92 Community Edition", result["summary"])
+        self.assertLessEqual(len(result["summary"]), 150)
+        long_name = {**ITEM, "hasEnterprise": True, "trademark": "WordPress with Cache"}
+        result = service.render_plans(long_name, ["6.8.2"])[0]
+        self.assertIn("WordPress with Cache 6.8 Community Edition", result["summary"])
+        self.assertLessEqual(len(result["summary"]), 150)
 
     def test_plan_ids_are_stable_bounded_and_collision_resistant(self):
         self.assertEqual(service.version_plan_id("1.2.3"), service.version_plan_id("1.2.3"))

@@ -9,7 +9,7 @@ Odoo on Azure - Self-Hosted ERP, Ready in Minutes
 
 ## Search results summary
 
-Set up Odoo 20 Community Edition from the browser with optional SSH; manage HTTPS, backups and monitoring in a web console, with SLA-backed support.
+Set up Odoo 20 Community Edition from the browser with optional SSH; manage HTTPS and backups in a web console, with SLA-backed support.
 
 ## Short description
 
@@ -78,7 +78,7 @@ Odoo 20 Community on Ubuntu 26.04 LTS
 
 ### Plan summary
 
-Odoo 20 Community on Azure infrastructure. Operate it over SSH with native Docker commands, or through the optional Websoft9 Console.
+Odoo 20 Community on Azure infrastructure. Operate over SSH with native Docker commands, or through the optional Websoft9 Console.
 
 ### Plan description
 
