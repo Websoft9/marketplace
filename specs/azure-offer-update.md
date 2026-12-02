@@ -54,8 +54,8 @@ under `vendors[id=vmlab].azureConfiguration`, selected by the template's
 `vendorId: "vmlab"`. `cloudSolutionProviderContact` contains `name`, `email`,
 `phone` (digits and spaces only); `cloudSolutionProviderMarketingMaterials`
 contains an unsigned HTTPS URL without credentials. No CSP environment inputs
-or reference-offer CSP fallback are used. The four fields are initially empty
-pending confirmed business values. Incomplete metadata is valid staging data
+or reference-offer CSP fallback are used. The four fields contain user-confirmed
+business values. Incomplete metadata is valid staging data
 and does not block copy-only/published updates, but draft refresh stops with the
 configuration path until all fields are populated and valid. CSP metadata is
 included in the existing vendor/source approval hash; changes require a new plan.

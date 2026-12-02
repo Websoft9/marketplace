@@ -27,8 +27,8 @@
       "id": "vmlab",
       "name": "VMLAB INC.",
       "azureConfiguration": {
-        "cloudSolutionProviderContact": {"name": "", "email": "", "phone": ""},
-        "cloudSolutionProviderMarketingMaterials": ""
+        "cloudSolutionProviderContact": {"name": "Websoft9 Partner", "email": "partner@websoft9.com", "phone": "8613922410386"},
+        "cloudSolutionProviderMarketingMaterials": "https://www.websoft9.com/en-US/partner"
       },
       "platformSummary": "Websoft9 is a lightweight self-hosting platform for deploying and managing applications on your own cloud infrastructure. Its web interface supports application deployment, domain binding, HTTPS configuration, access control, and status monitoring.",
       "resellerStatement": "Websoft9 is a trademark of Websoft9 Inc. VMLab is an authorized reseller of Websoft9.",

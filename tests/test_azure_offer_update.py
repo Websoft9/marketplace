@@ -274,7 +274,9 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(contacts["cloudSolutionProviderMarketingMaterials"], CONTACTS["cloudSolutionProviderMarketingMaterials"])
 
     def test_missing_csp_metadata_stops_before_reference_requests(self):
-        with mock.patch.object(setup, "get_tree") as get_tree:
+        with mock.patch.object(service.pricing, "contact_from_metadata", side_effect=ValueError(
+                "data/listing/vendor.json vendors[id=vmlab].azureConfiguration.cloudSolutionProviderContact: missing fields")), \
+             mock.patch.object(setup, "get_tree") as get_tree:
             with self.assertRaisesRegex(ValueError, r"vendor.json.*azureConfiguration.cloudSolutionProviderContact"):
                 service.reference_config({}, "token")
             get_tree.assert_not_called()
