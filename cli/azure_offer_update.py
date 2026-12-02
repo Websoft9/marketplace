@@ -5,8 +5,6 @@ from __future__ import annotations
 import copy
 import html
 import json
-import os
-import re
 
 from . import azure_draft as draft, azure_draft_plan as pricing, azure_draft_setup as setup
 from . import azure_draft_update as updates, azure_market as azure, offer_resolve
@@ -86,6 +84,7 @@ def resolve(item, identities, token, code=None, timeout=60):
 
 
 def reference_config(seller, token, timeout=60, need_markets=False):
+    csp, url = pricing.contact_from_metadata()
     prefix = azure.supplier(draft.PLATFORM)[0] + "."
     trees = []
     for external in setup.REFERENCES:
@@ -93,22 +92,6 @@ def reference_config(seller, token, timeout=60, need_markets=False):
             raise ValueError("required VMLab configuration reference is missing")
         trees.append(setup.get_tree(seller[prefix + external]["id"], token, timeout))
     contacts, audience = setup.reference_details(trees)
-    if any(os.environ.get("AZURE_VMLAB_CSP_" + suffix) for suffix in
-           ("NAME", "EMAIL", "PHONE", "MARKETING_URL")):
-        csp, url = pricing.contact_from_environment()
-    else:
-        listings = [setup.resource(tree, "listing", kind="azureVM", languageId="en-us") for tree in trees]
-        csp_values = [row.get("cloudSolutionProviderContact") for row in listings]
-        urls = [row.get("cloudSolutionProviderMarketingMaterials") for row in listings]
-        if any(value != csp_values[0] for value in csp_values) or any(url != urls[0] for url in urls):
-            raise ValueError("reference CSP configuration differs; provide explicit AZURE_VMLAB_CSP_* inputs")
-        csp, url = copy.deepcopy(csp_values[0]), urls[0]
-        if isinstance(csp, dict) and isinstance(csp.get("phone"), str):
-            if not re.fullmatch(r"[0-9 +().-]+", csp["phone"]):
-                raise ValueError("reference CSP phone requires explicit input")
-            csp["phone"] = re.sub(r"[+().-]", "", csp["phone"]).strip()
-        setup.validate_contact(csp)
-        draft.validate_url(url)
     # Markets are not authored in the template. For a draft with no plans,
     # require unanimous public reference markets rather than inventing a list.
     markets = []

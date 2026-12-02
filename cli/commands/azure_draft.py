@@ -8,7 +8,7 @@ from pathlib import Path
 
 import click
 
-from .. import azure_draft, azure_draft_setup, azure_draft_plan, azure_draft_update, azure_market, catalog_data, catalog_file, env_file
+from .. import azure_draft, azure_draft_setup, azure_draft_plan, azure_draft_update, azure_market, catalog_data, catalog_file
 from ..marketplace import CATALOG_URL, VERSIONS_URL
 from ..offer import ROOT, digest
 
@@ -242,10 +242,8 @@ def status_command(offer_id):
 
 @azure_draft_command.command("configure-plan")
 @click.option("--offer-id", required=True, help="Existing unpublished Activepieces offer ID.")
-@click.option("--csp-config", type=click.Path(exists=True, dir_okay=False, path_type=Path), required=True,
-              help="Local protected env file with AZURE_VMLAB_CSP_* fields.")
 @click.option("--submit", is_flag=True, help="Save the requested price, trial, reservations, CSP and technical draft settings.")
-def configure_plan_command(offer_id, csp_config, submit):
+def configure_plan_command(offer_id, submit):
     """Configure the standard plan without publishing or adding VM image versions."""
     try:
         if not azure_draft.OFFER_ID.fullmatch(offer_id):
@@ -253,7 +251,6 @@ def configure_plan_command(offer_id, csp_config, submit):
         path = ROOT / "data" / ".work" / "azure-vmlab" / f"{offer_id}-plan-receipt.json"
         if path.exists():
             raise ValueError("plan receipt already exists; use configure-plan-status before further action")
-        env_file.load(csp_config)
         token = azure_market._access_token(60, "azure-vmlab")
         payload, metadata = azure_draft_plan.prepare(offer_id, token)
         if submit:

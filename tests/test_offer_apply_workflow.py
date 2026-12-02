@@ -180,6 +180,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                 self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_azure_routes_away_from_all_aws_access_and_uses_same_approval(self):
+        self.assertNotIn("AZURE_VMLAB_CSP_", self.text)
         self.assertIn("          - azure-vmlab", self.text)
         for name in ("Check cloud and plan role configuration", "Configure read-only AWS credentials",
                      "Snapshot public store inventory", "Resolve public offer targets from store facts",

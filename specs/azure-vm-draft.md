@@ -230,9 +230,9 @@ mk --env-file .secrets/azure-vmlab.env offer azure-draft complete \
 mk --env-file .secrets/azure-vmlab.env offer azure-draft complete-status \
   --offer-id ap7k3m9x
 
-# Save explicit plan settings; CSP contact input is in a protected, ignored file.
+# Save explicit plan settings; CSP business metadata is in listing/vendor.json.
 mk --env-file .secrets/azure-vmlab.env offer azure-draft configure-plan \
-  --offer-id ap7k3m9x --csp-config .secrets/azure-vmlab-offer.env --submit
+  --offer-id ap7k3m9x --submit
 
 # Verify the latest plan change, including CSP fields, without printing contacts.
 mk --env-file .secrets/azure-vmlab.env offer azure-draft configure-plan-status \
@@ -297,7 +297,7 @@ server-generated durable product UUID.
   authorized `https://libs.websoft9.com/marketplace/azure/vmlab-logo.png` source.
   Product Ingestion ingests the source PNG; no external token is forwarded.
 
-The template's `draftSetup` contains public configuration only. Contact and
+The template's `draftSetup` contains public configuration only. Support/engineering contact and
 subscription values are fetched fresh using isolated VMLab credentials, never
 stored in `vendor.json`. If reference values differ or there is no unique
 VMLab-labelled subscription, stop and request explicit user input. The target
@@ -321,11 +321,16 @@ existing contacts, markets, audience and public content, except for correcting
 the stale claim that the draft has no software price. Four resources are sent:
 English listing, plan pricing, technical configuration and plan listing.
 
-User-provided CSP values are loaded from a mode-600, git-ignored env file using
-`AZURE_VMLAB_CSP_NAME`, `AZURE_VMLAB_CSP_EMAIL`, `AZURE_VMLAB_CSP_PHONE`, and
-`AZURE_VMLAB_CSP_MARKETING_URL`. This file contains user-authored inputs, not
-copied backend responses. Raw API contact/audience data remains in memory.
-The supplied CSP email spelling is preserved, not automatically corrected.
+User-authored CSP business values are maintained in `data/listing/vendor.json`
+under `vendors[id=vmlab].azureConfiguration`: `cloudSolutionProviderContact`
+with `name`, `email`, `phone` (digits and spaces), and
+`cloudSolutionProviderMarketingMaterials` with an unsigned HTTPS URL.
+`configure-plan` reads this metadata through the template's `vendorId`; the
+former `--csp-config` env-file option is removed. No CSP environment inputs or
+backend fallback are used. Empty fields are allowed in staged vendor data but
+block CSP-consuming commands until confirmed values are supplied. Raw backend
+contact/audience data remains in memory. The supplied CSP email spelling is
+preserved, not automatically corrected.
 
 The current, explicitly approved configuration is stored as public fields in
 the Azure template's `planConfiguration`:

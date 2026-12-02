@@ -47,12 +47,18 @@ preserved. New plans are public and use this offer's first plan's markets. When 
 plans exist, populated, unanimous public reference markets are required. Paid
 China markets stop the run.
 
-Private configuration is fetched afresh from VMLab WordPress, Mattermost and
-MongoDB references. Support/engineering contacts and the VMLab-labelled preview
-subscription must agree. CSP values must also agree, unless all four explicit
-`AZURE_VMLAB_CSP_NAME`, `AZURE_VMLAB_CSP_EMAIL`, `AZURE_VMLAB_CSP_PHONE` and
-`AZURE_VMLAB_CSP_MARKETING_URL` inputs are supplied. Partial overrides, disagreement
-or missing values stop the run rather than inventing private values.
+Support/engineering contacts and the VMLab-labelled preview subscription are
+fetched afresh from VMLab WordPress, Mattermost and MongoDB references and must
+agree. CSP business metadata is instead authored in `data/listing/vendor.json`,
+under `vendors[id=vmlab].azureConfiguration`, selected by the template's
+`vendorId: "vmlab"`. `cloudSolutionProviderContact` contains `name`, `email`,
+`phone` (digits and spaces only); `cloudSolutionProviderMarketingMaterials`
+contains an unsigned HTTPS URL without credentials. No CSP environment inputs
+or reference-offer CSP fallback are used. The four fields are initially empty
+pending confirmed business values. Incomplete metadata is valid staging data
+and does not block copy-only/published updates, but draft refresh stops with the
+configuration path until all fields are populated and valid. CSP metadata is
+included in the existing vendor/source approval hash; changes require a new plan.
 
 Existing VM image versions are preserved exactly, never copied into new plans.
 An existing image/SKU configuration incompatible with the template blocks refresh;
@@ -79,9 +85,9 @@ a `main` branch restriction there.
 Both Azure steps require `AZURE_VMLAB_TENANT_ID` and `AZURE_VMLAB_CLIENT_ID`
 (variables or secrets), plus `AZURE_VMLAB_CLIENT_SECRET` (secret). Partner Center
 must authorize the Entra application for Product Ingestion operations. Planning
-performs no writes, but its credential is not necessarily read-only. Optional CSP
-overrides use secrets for name/email/phone and a variable or secret for the unsigned
-HTTPS marketing URL. Plan and apply must see the same reviewed configuration.
+performs no writes, but its credential is not necessarily read-only. CSP values
+are repository business metadata, not authentication secrets. Plan and apply
+must use the same reviewed metadata.
 Environment credentials can override repository credentials but must access the
 same publisher/resources. No fallback to `AZURE_*`, AWS roles, `azure/login`,
 subscription deployment or Azure OIDC is used.

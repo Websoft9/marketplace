@@ -52,10 +52,10 @@
     "logoUrl": "https://libs.websoft9.com/marketplace/azure/vmlab-logo.png",
     "plan": {
       "id": "standard",
-      "name": "{branding.titleTrademark}{versions.choice}{editions.labelSpaced} on {os.display}",
+      "name": "{branding.titleTrademark}{versions.choice}{editions.labelSpaced} on Ubuntu 26.04 LTS",
       "summary": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure infrastructure. Operate it over SSH with native Docker commands, or through the optional Websoft9 Console.",
       "summaryFallback": "{catalog.trademark} on Azure infrastructure. Operate it over SSH with native Docker commands, or through the optional Websoft9 Console.",
-      "description": "{os.display} (Gen2, Trusted Launch). {catalog.trademark}{editions.labelSpaced}{versions.included} with {catalog.relatedApps | join: ', ', ', '}Nginx and Docker Compose. Ports 80/443 for the application, 22 for SSH, 9000 for the optional Console. Commercial editions and managed databases are not included. Billed per vCPU hour after a one-month trial."
+      "description": "Ubuntu 26.04 LTS (Gen2, Trusted Launch). {catalog.trademark}{editions.labelSpaced}{versions.included} with {catalog.relatedApps | join: ', ', ', '}Nginx and Docker Compose. Ports 80/443 for the application, 22 for SSH, 9000 for the optional Console. Commercial editions and managed databases are not included. Billed per vCPU hour after a one-month trial."
     }
   },
   "listingCopy": {
@@ -138,7 +138,7 @@
   },
   "reviewNotes": [
     "Copy follows the finalized list-sample.md. Production readiness, monthly rebuilds, five-business-day security fixes, HTTPS setup, backups, rollback, database isolation, SSH configuration and free 24/7 support require per-image and service verification before publication; draft copy is not verification.",
-    "The configured OS release, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Related catalog apps are not proof of bundled components. Verify database support, initialization behavior, volume names and Console independence for each app; not all software uses a database or a volume named {catalog.id}_data.",
+    "Ubuntu 26.04 LTS, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Related catalog apps are not proof of bundled components. Verify database support, initialization behavior, volume names and Console independence for each app; not all software uses a database or a volume named {catalog.id}_data.",
     "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. azure-draft update renders one plan per explicit non-commercial version, excluding latest, with the exact version in each plan name. complete bootstraps the first rendered standard plan. Technical configuration is unchanged; SSH text does not establish port 22 access.",
     "Application versions and the Websoft9 release come from the configured version source, never from a hardcoded Odoo example. Version availability and multiVersion curation are not proof of inclusion in a VM image.",
     "Edition labels, title branding and multi-version curation reuse app-special-cases.json. Alias and body copy keep the catalog trademark; only the public title uses branding.titleTrademark.",

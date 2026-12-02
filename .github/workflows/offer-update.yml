@@ -242,10 +242,6 @@ jobs:
           AZURE_VMLAB_TENANT_ID: ${{ vars.AZURE_VMLAB_TENANT_ID || secrets.AZURE_VMLAB_TENANT_ID }}
           AZURE_VMLAB_CLIENT_ID: ${{ vars.AZURE_VMLAB_CLIENT_ID || secrets.AZURE_VMLAB_CLIENT_ID }}
           AZURE_VMLAB_CLIENT_SECRET: ${{ secrets.AZURE_VMLAB_CLIENT_SECRET }}
-          AZURE_VMLAB_CSP_NAME: ${{ secrets.AZURE_VMLAB_CSP_NAME }}
-          AZURE_VMLAB_CSP_EMAIL: ${{ secrets.AZURE_VMLAB_CSP_EMAIL }}
-          AZURE_VMLAB_CSP_PHONE: ${{ secrets.AZURE_VMLAB_CSP_PHONE }}
-          AZURE_VMLAB_CSP_MARKETING_URL: ${{ vars.AZURE_VMLAB_CSP_MARKETING_URL || secrets.AZURE_VMLAB_CSP_MARKETING_URL }}
         run: |
           args=()
           if [[ -n "$CODE" ]]; then
@@ -383,10 +379,6 @@ jobs:
           AZURE_VMLAB_TENANT_ID: ${{ vars.AZURE_VMLAB_TENANT_ID || secrets.AZURE_VMLAB_TENANT_ID }}
           AZURE_VMLAB_CLIENT_ID: ${{ vars.AZURE_VMLAB_CLIENT_ID || secrets.AZURE_VMLAB_CLIENT_ID }}
           AZURE_VMLAB_CLIENT_SECRET: ${{ secrets.AZURE_VMLAB_CLIENT_SECRET }}
-          AZURE_VMLAB_CSP_NAME: ${{ secrets.AZURE_VMLAB_CSP_NAME }}
-          AZURE_VMLAB_CSP_EMAIL: ${{ secrets.AZURE_VMLAB_CSP_EMAIL }}
-          AZURE_VMLAB_CSP_PHONE: ${{ secrets.AZURE_VMLAB_CSP_PHONE }}
-          AZURE_VMLAB_CSP_MARKETING_URL: ${{ vars.AZURE_VMLAB_CSP_MARKETING_URL || secrets.AZURE_VMLAB_CSP_MARKETING_URL }}
         run: |
           if [[ "$GITHUB_RUN_ATTEMPT" != "1" ]]; then
             echo "::error::Do not rerun an Azure apply job: the prior configure outcome may be unknown. Inspect its receipt and Partner Center, then start a new workflow to create a fresh reviewed plan."

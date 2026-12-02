@@ -252,29 +252,43 @@ class AzureOfferUpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ownership"):
                 service.target("test1234", "token")
 
-    def test_reference_csp_requires_consensus_or_complete_explicit_override(self):
+    def test_reference_csp_uses_vendor_metadata_even_when_references_differ(self):
         refs = [fixture() for _ in range(3)]
         for tree in refs:
             setup.resource(tree, "listing").update(copy.deepcopy(CONTACTS))
             setup.resource(tree, "price-and-availability-offer")["previewAudiences"] = [AUDIENCE]
         prefix = service.azure.supplier("azure-vmlab")[0] + "."
         seller = {prefix + name: {"id": PRODUCT} for name in setup.REFERENCES}
-        with mock.patch.dict(service.os.environ, {}, clear=True), \
+        with mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])), \
              mock.patch.object(setup, "get_tree", side_effect=refs):
             contacts, audience, markets = service.reference_config(seller, "token", need_markets=True)
             self.assertEqual(contacts, CONTACTS)
             self.assertEqual(audience, AUDIENCE)
             self.assertEqual(markets, ["us", "gb"])
         setup.resource(refs[1], "listing")["cloudSolutionProviderContact"]["email"] = "different@example.com"
-        with mock.patch.dict(service.os.environ, {}, clear=True), mock.patch.object(setup, "get_tree", side_effect=refs):
-            with self.assertRaisesRegex(ValueError, "CSP configuration differs"):
-                service.reference_config(seller, "token")
-        env = {"AZURE_VMLAB_CSP_" + suffix: value for suffix, value in
-               (("NAME", CONTACT["name"]), ("EMAIL", CONTACT["email"]), ("PHONE", CONTACT["phone"]),
-                ("MARKETING_URL", CONTACTS["cloudSolutionProviderMarketingMaterials"]))}
-        with mock.patch.dict(service.os.environ, env, clear=True), mock.patch.object(setup, "get_tree", side_effect=refs):
+        setup.resource(refs[2], "listing")["cloudSolutionProviderMarketingMaterials"] = "https://example.com/different"
+        with mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])), \
+             mock.patch.object(setup, "get_tree", side_effect=refs):
             contacts, _, _ = service.reference_config(seller, "token")
             self.assertEqual(contacts["cloudSolutionProviderContact"], CONTACT)
+            self.assertEqual(contacts["cloudSolutionProviderMarketingMaterials"], CONTACTS["cloudSolutionProviderMarketingMaterials"])
+
+    def test_missing_csp_metadata_stops_before_reference_requests(self):
+        with mock.patch.object(setup, "get_tree") as get_tree:
+            with self.assertRaisesRegex(ValueError, r"vendor.json.*azureConfiguration.cloudSolutionProviderContact"):
+                service.reference_config({}, "token")
+            get_tree.assert_not_called()
+
+    def test_csp_metadata_is_bound_to_approval_source_hash(self):
+        before = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
+        original = service.read_json
+        def changed(path):
+            document = original(path)
+            if path == draft.DATA / "vendor.json":
+                document["vendors"][1]["azureConfiguration"]["cloudSolutionProviderContact"]["name"] = "Changed"
+            return document
+        with mock.patch.object(service, "read_json", side_effect=changed):
+            self.assertNotEqual(before, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES))
 
     def test_partial_recheck_and_unknown_post_retain_sanitized_receipts(self):
         base, payloads = self.prepared()

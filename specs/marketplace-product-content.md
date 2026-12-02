@@ -76,6 +76,14 @@ profiles are valid source data, but rendering requires all applicable copy
 fields. Duplicate IDs, missing names, and invalid default IDs fail validation.
 The former flat and keyed-object structures are no longer accepted.
 
+The optional `azureConfiguration` object holds authored CSP business metadata:
+`cloudSolutionProviderContact` has exactly `name`, `email`, `phone` string fields,
+and `cloudSolutionProviderMarketingMaterials` is a string URL. No other nested
+fields are allowed. Empty values may be staged without blocking unrelated copy
+rendering; Azure CSP-consuming commands require populated, valid contacts and
+an unsigned HTTPS URL. VMLab is selected through the Azure template's `vendorId`,
+not the default Websoft9 vendor. Do not store authentication secrets here.
+
 Copy commands (`build`, `resolve`, `titles`, `plan`, `apply`) accept
 `--vendor-id <id>` to select a profile; `--vendor` remains the JSON file path.
 Omitting the ID selects `defaultVendorId`. Unknown IDs and missing copy fields

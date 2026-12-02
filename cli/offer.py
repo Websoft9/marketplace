@@ -636,7 +636,17 @@ def validate_vendor_catalog(document: dict) -> None:
         if not isinstance(profile.get("name"), str) or not profile["name"].strip():
             raise ValueError(f"vendors.{vendor_id}.name must be non-empty text")
         for field, value in profile.items():
-            if field == "highlights":
+            if field == "azureConfiguration":
+                # Business metadata may be staged incomplete; only CSP-consuming
+                # commands require populated values. Keep nested shapes closed.
+                if (not isinstance(value, dict) or set(value) != {
+                        "cloudSolutionProviderContact", "cloudSolutionProviderMarketingMaterials"}
+                        or not isinstance(value.get("cloudSolutionProviderContact"), dict)
+                        or set(value["cloudSolutionProviderContact"]) != {"name", "email", "phone"}
+                        or any(not isinstance(item, str) for item in value["cloudSolutionProviderContact"].values())
+                        or not isinstance(value.get("cloudSolutionProviderMarketingMaterials"), str)):
+                    raise ValueError(f"vendors.{vendor_id}.azureConfiguration requires CSP name/email/phone strings and marketing URL text")
+            elif field == "highlights":
                 if not isinstance(value, list) or not 1 <= len(value) <= 3 or any(not isinstance(item, str) or not item.strip() for item in value):
                     raise ValueError(f"vendors.{vendor_id}.highlights must contain 1–3 non-empty strings")
             elif not isinstance(value, str) or not value.strip():

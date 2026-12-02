@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import os
 import json
 import re
 import urllib.request
@@ -16,19 +15,36 @@ RECOMMENDED_VM_SIZES = ["d2alds-standard-v7", "d2ads-standard-v7", "d4alds-stand
                         "d4ads-standard-v7", "e2ads-standard-v7"]
 
 
-def contact_from_environment():
-    fields = {field: os.environ.get("AZURE_VMLAB_CSP_" + suffix, "").strip()
-              for field, suffix in (("name", "NAME"), ("email", "EMAIL"), ("phone", "PHONE"))}
-    setup.validate_contact(fields)
-    url = os.environ.get("AZURE_VMLAB_CSP_MARKETING_URL", "").strip()
-    draft.validate_url(url)
+def contact_from_metadata():
+    """Read authored CSP business metadata, never credentials or backend fallbacks."""
+    template = read_json(draft.TEMPLATE)
+    vendor_id = template.get("vendorId")
+    if vendor_id != "vmlab":
+        raise ValueError("Azure VMLab template.vendorId must be vmlab")
+    _, vendor = draft.select_vendor(read_json(draft.DATA / "vendor.json"), vendor_id)
+    location = "data/listing/vendor.json vendors[id=vmlab].azureConfiguration"
+    config = vendor.get("azureConfiguration")
+    if not isinstance(config, dict):
+        raise ValueError(f"{location} requires CSP contact and marketing URL metadata")
+    fields = copy.deepcopy(config.get("cloudSolutionProviderContact"))
+    try:
+        setup.validate_contact(fields)
+    except ValueError as error:
+        raise ValueError(f"{location}.cloudSolutionProviderContact: {error}") from None
+    url = config.get("cloudSolutionProviderMarketingMaterials")
+    try:
+        if not isinstance(url, str) or not url or url != url.strip():
+            raise ValueError("missing or untrimmed URL")
+        draft.validate_url(url)
+    except ValueError:
+        raise ValueError(f"{location}.cloudSolutionProviderMarketingMaterials requires an unsigned HTTPS URL") from None
     return fields, url
 
 
 def prepare(offer_id, token, timeout=60):
     target = get_target(offer_id, token, timeout)
     product = setup.resource(target, "product")
-    contact, url = contact_from_environment()
+    contact, url = contact_from_metadata()
     settings = read_json(draft.TEMPLATE)["planConfiguration"]
     payload = build(target, contact, url, settings)
     metadata = {"platform": draft.PLATFORM, "offerId": offer_id, "productId": product["id"],

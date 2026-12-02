@@ -3,7 +3,10 @@ from __future__ import annotations
 import copy
 import io
 import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from cli import azure_draft, azure_draft_plan as service, azure_draft_setup as setup
@@ -40,6 +43,59 @@ def plan_tree():
 
 
 class AzureDraftPlanTests(unittest.TestCase):
+    def metadata(self):
+        document = read_json(azure_draft.DATA / "vendor.json")
+        document["vendors"][1]["azureConfiguration"] = {
+            "cloudSolutionProviderContact": copy.deepcopy(CONTACT),
+            "cloudSolutionProviderMarketingMaterials": "https://example.com/partners",
+        }
+        return document
+
+    def read_metadata(self, document):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "vendor.json").write_text(json.dumps(document), encoding="utf-8")
+            with mock.patch.object(azure_draft, "DATA", directory):
+                return service.contact_from_metadata()
+
+    def test_csp_metadata_selects_template_vendor_and_ignores_environment(self):
+        document = self.metadata()
+        with mock.patch.dict(os.environ, {"AZURE_VMLAB_CSP_EMAIL": "ignored@example.com"}):
+            contact, url = self.read_metadata(document)
+        self.assertEqual(contact, CONTACT)
+        self.assertEqual(url, "https://example.com/partners")
+
+    def test_csp_metadata_rejects_missing_invalid_and_signed_values(self):
+        for field, value in (("name", ""), ("email", "not-an-email"), ("phone", "+1234")):
+            document = self.metadata()
+            document["vendors"][1]["azureConfiguration"]["cloudSolutionProviderContact"][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "azureConfiguration.cloudSolutionProviderContact"):
+                self.read_metadata(document)
+        for value in ("", "http://example.com", "https://example.com?sig=private", "https://user:password@example.com"):
+            document = self.metadata()
+            document["vendors"][1]["azureConfiguration"]["cloudSolutionProviderMarketingMaterials"] = value
+            with self.subTest(url=value), self.assertRaisesRegex(ValueError, "azureConfiguration.cloudSolutionProviderMarketingMaterials") as error:
+                self.read_metadata(document)
+            if value:
+                self.assertNotIn(value, str(error.exception))
+        document = self.metadata()
+        del document["vendors"][1]["azureConfiguration"]
+        with self.assertRaisesRegex(ValueError, "azureConfiguration requires"):
+            self.read_metadata(document)
+
+    def test_csp_metadata_rejects_unexpected_nested_fields(self):
+        document = self.metadata()
+        document["vendors"][1]["azureConfiguration"]["token"] = "not-a-credential-store"
+        with self.assertRaisesRegex(ValueError, "azureConfiguration requires"):
+            self.read_metadata(document)
+
+    def test_configure_plan_help_no_longer_requires_csp_env_file(self):
+        from click.testing import CliRunner
+        from cli.cli import cli
+        result = CliRunner().invoke(cli, ["offer", "azure-draft", "configure-plan", "--help"])
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertNotIn("--csp-config", result.output)
+
     def setUp(self):
         self.tree = plan_tree()
         self.settings = read_json(azure_draft.TEMPLATE)["planConfiguration"]
