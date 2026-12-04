@@ -37,8 +37,10 @@ def create_command(app, offer_id, catalog, versions, websoft9_version, submit):
             if not websoft9_version.strip() or websoft9_version != websoft9_version.strip() or websoft9_version.casefold() == "latest":
                 raise ValueError("Websoft9 version must be an explicit non-empty release without surrounding whitespace")
             platform_version = websoft9_version
-        payload = azure_draft.build(by_id[app], offer_id, version_options=version_map.get(app, []),
-                                    websoft9_version=platform_version)
+        payload = azure_draft.build(
+            by_id[app], offer_id,
+            version_options=azure_draft_update.explicit_versions(version_map.get(app, [])),
+            websoft9_version=platform_version)
         path = ROOT / "data" / ".work" / "azure-vmlab" / f"{offer_id}-draft.json"
         receipt_path = path.with_name(f"{offer_id}-receipt.json")
         if receipt_path.exists():

@@ -37,14 +37,18 @@ Both update-type choices refresh **all template-owned draft configuration**:
 
 Old draft version wording is not parsed, diff-filtered or used to pin a plan.
 Existing plan IDs are retained, with `standard` first and remaining IDs in stable
-order; current explicit non-commercial releases supply the copy. Missing plans are
-created for additional current releases. Surplus existing plans are also refreshed
-using the first current release, rather than retaining stale wording. No plan is
-deleted. All refreshed fields are sent even if unchanged.
+order; current explicit non-commercial releases supply the copy. Version tags are
+cleaned (leading `v` and non-meaningful suffixes) but never rejected for shape;
+if no explicit release remains, offer-level copy is refreshed and Plans are left
+untouched. Missing plans are created for additional current releases. Surplus
+existing plans are also refreshed using the first current release, rather than
+retaining stale wording. No plan is deleted. All refreshed fields are sent even
+if unchanged.
 
 Markets are not authored by the template: existing plan markets and audiences are
-preserved. New plans are public and use this offer's first plan's markets. When no
-plans exist, populated, unanimous public reference markets are required. Paid
+preserved. New plans are public and use this offer's first plan's markets. When a
+draft has no plans and explicit releases are available, populated, unanimous
+public reference markets are required. Paid
 China markets stop the run.
 
 Support/engineering contacts and the VMLab-labelled preview subscription are
@@ -104,7 +108,11 @@ state and snapshot are checked again immediately before submission. Signed logo
 URL rotation is compared by resource path. Logo bytes are hashed during review and
 checked again in apply preparation. An offer-scoped local lock and plan-specific
 intent ledger prevent local duplicate submissions. Unverified local
-`azure-draft update` receipts also block another write.
+`azure-draft update` receipts also block another write. An existing draft is
+the update target, not a reason to bypass the plan check: plan and apply both
+read the draft, so a mismatch means its state or configuration changed after
+review. Start a new plan and review the new hash; do not ignore or force past
+the existing draft.
 
 Intent is persisted before each one-shot, non-retried configure POST; accepted job
 IDs are saved immediately. The Action retains `azure-apply.json` even on failure.

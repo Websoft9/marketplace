@@ -159,15 +159,23 @@ softening it. The Azure template records outstanding claims in `reviewNotes`.
 
 `azure-draft update` refreshes an existing, never-published offer's English copy
 and creates/updates one plan per distinct explicit non-commercial version.
-`latest` is ignored. This does not depend on the catalog's `multiVersion` flag.
-Plan names, summaries and descriptions use the same two-component application
-display version as the offer copy; exact releases still determine Plan IDs and
-are recorded in receipts. Two releases that collapse to the same display
-version (for example `0.92.3` and `0.92.4`) are rejected rather than given
-identical Plan names. Each Plan renders the shared name, summary and description
-template with only its own version; its name includes the OS. Overlong summaries
-use the template's explicit compact fallback, then undergo the same
-character-limit validation.
+`latest` is ignored; if no eligible release remains, offer-level copy is
+refreshed and Plans are left untouched. This does not depend on the catalog's
+`multiVersion` flag. Plan names, summaries and descriptions use the same
+two-component application display version as the offer copy; exact releases
+still determine Plan IDs and are recorded in receipts.
+
+A version tag is never rejected for its shape. A leading `v` is removed, along
+with non-meaningful trailing segments such as `-lts`, `-latest`, `-management`,
+`-jupyter`, `-apache`, `-ce`, `-community`, `-xe`, `-cli`, build/serial tails
+and OS base-image codenames. Meaningful segments such as `jdk21`, `rc.2` and
+date-based releases stay. Branch labels such as `main` are accepted. If two
+distinct tags clean to one label, the original tags are kept for those Plans;
+if two labels share the two-component display, the full label is used for the
+colliding Plans. No version collision blocks the update. Each Plan renders the
+shared name, summary and description template with only its own version; its
+name includes the OS. Overlong summaries use the template's explicit compact
+fallback, then undergo the same character-limit validation.
 
 The unversioned legacy `standard` plan is reused for the first eligible version.
 Once versioned, it remains pinned to that version. Other Plan IDs are stable

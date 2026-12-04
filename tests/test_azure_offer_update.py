@@ -125,6 +125,15 @@ class AzureOfferUpdateTests(unittest.TestCase):
         self.assertEqual(new[0]["vmImageVersions"], [])
         self.assertNotIn("private-image-uri", json.dumps(service.changes(payload, self.tree)))
 
+    def test_no_explicit_version_leaves_plans_untouched(self):
+        payload, _ = self.build(values=["latest"])
+        kinds = [service.updates.kind(row) for row in payload["resources"]]
+        self.assertNotIn("plan", kinds)
+        self.assertNotIn("plan-listing", kinds)
+        self.assertNotIn("price-and-availability-plan", kinds)
+        self.assertNotIn("virtual-machine-plan-technical-configuration", kinds)
+        self.assertIn("listing", kinds)
+
     def test_new_draft_without_existing_plans_gets_complete_configuration(self):
         self.tree["resources"] = [row for row in self.tree["resources"] if "plan" not in row and service.updates.kind(row) != "plan"]
         payload, _ = self.build()

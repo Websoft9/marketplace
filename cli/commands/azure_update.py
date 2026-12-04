@@ -132,7 +132,10 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
             token = azure_market._access_token(60, "azure-vmlab")
             fresh, payloads = service.prepare(item, values, identities, update_type, token, plan.get("explicitCode"))
             if fresh != plan:
-                raise ValueError("offer state, configuration or target set changed since review; no write performed")
+                raise ValueError(
+                    "offer state, configuration or target set changed since review; no write performed. "
+                    "Existing drafts are updated in place: re-run plan against the current draft and "
+                    "review the new plan hash before applying again")
             result = {"platform": "azure-vmlab", "app": app, "planHash": plan["planHash"],
                       "publicationRequested": False, "status": "PREPARED", "targets": []}
             previous = None

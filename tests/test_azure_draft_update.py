@@ -53,9 +53,35 @@ class AzureDraftUpdateTests(unittest.TestCase):
     def test_versions_exclude_latest_commercial_and_duplicates(self):
         self.assertEqual(service.explicit_versions(["latest", "Latest", "1.2.3", "1.2.4", "1.2.3", "1.2-ee"]),
                          ["1.2.3", "1.2.4"])
-        for values in (["latest"], [], ["1.2-enterprise"], ["../1.2"]):
-            with self.assertRaises(ValueError):
-                service.explicit_versions(values)
+        for values in (["latest"], [], ["1.2-enterprise"]):
+            self.assertEqual(service.explicit_versions(values), [])
+
+    def test_release_tags_with_a_leading_v_are_accepted_and_normalized(self):
+        self.assertEqual(service.explicit_versions(["v3.16.0", "v0.64-lts", "v2026.9.24", "latest"]),
+                         ["3.16.0", "0.64", "2026.9.24"])
+        self.assertEqual(service.explicit_versions(["v3.16.0", "3.16.0"]), ["3.16.0"])
+        self.assertEqual(service.explicit_versions(["main"]), ["main"])
+        self.assertEqual(service.explicit_versions(["stable-11248"]), ["stable-11248"])
+        self.assertEqual(service.explicit_versions(["pg18-trixie"]), ["pg18"])
+
+    def test_non_meaningful_suffixes_are_removed(self):
+        self.assertEqual(
+            service.explicit_versions([
+                "4.4-management", "13.0-latest", "2.21.0-jupyter", "latest-jupyter",
+                "9.0-cli-ls84", "19.5.1-ce.0", "26.9.0.129388-community",
+                "21.3.0-xe", "12.2-0", "8.3-apache", "11.0-jdk21-temurin",
+            ]),
+            ["4.4", "13.0", "2.21.0", "9.0", "19.5.1", "26.9.0.129388",
+             "21.3.0", "12.2", "8.3", "11.0-jdk21"])
+
+    def test_meaningful_suffixes_stay_and_collisions_keep_source_tags(self):
+        self.assertEqual(
+            service.explicit_versions(["11.0-jdk21-temurin", "11.0-jdk17-temurin",
+                                       "0.1.7-rc.2"]),
+            ["11.0-jdk21", "11.0-jdk17", "0.1.7-rc.2"])
+        self.assertEqual(service.explicit_versions(["2026-05-20.143"]), ["2026-05-20"])
+        self.assertEqual(service.explicit_versions(["8.3-apache", "8.3-fpm"]),
+                         ["8.3-apache", "8.3-fpm"])
 
     def test_each_display_version_gets_a_plan_without_multiversion_flag(self):
         result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.91.0", "latest"])
@@ -72,11 +98,21 @@ class AzureDraftUpdateTests(unittest.TestCase):
             self.assertNotIn("for selection", plan["description"])
             self.assertNotIn("{", plan["description"])
 
-    def test_patch_versions_sharing_one_display_version_are_rejected(self):
-        with self.assertRaisesRegex(ValueError, "share display version 0.92"):
-            service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.92.4"])
-        with self.assertRaisesRegex(ValueError, "share display version 2.12"):
-            service.render_plans({**ITEM, "hasEnterprise": True}, ["2.12.0", "2.12.1"])
+    def test_patch_versions_sharing_one_display_version_are_disambiguated(self):
+        result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.92.4"])
+        self.assertEqual(len(result), 2)
+        self.assertIn("0.92.3", result[0]["name"])
+        self.assertIn("0.92.4", result[1]["name"])
+        self.assertNotEqual(result[0]["id"], result[1]["id"])
+        result = service.render_plans({**ITEM, "hasEnterprise": True}, ["2.12.0", "2.12.1"])
+        self.assertIn("2.12.0", result[0]["name"])
+        self.assertIn("2.12.1", result[1]["name"])
+
+    def test_no_explicit_version_produces_no_plans(self):
+        self.assertEqual(service.render_plans({**ITEM, "hasEnterprise": True}, ["latest"]), [])
+        payload, mapping = service.build(self.tree, ITEM, ["latest"], "test1234")
+        self.assertEqual(mapping, [])
+        self.assertFalse(any(service.kind(row) in {"plan", "plan-listing"} for row in payload["resources"]))
 
     def test_plan_summary_keeps_display_version_even_in_fallback(self):
         result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3"])[0]

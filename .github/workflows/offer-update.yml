@@ -29,7 +29,7 @@ on:
           - Product information
           - Asset
       product_code:
-        description: "product code / Azure offer id (required for drafts)"
+        description: "Offer code (required for drafts)"
         required: false
         type: string
       label:

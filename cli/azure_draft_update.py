@@ -27,19 +27,73 @@ def kind(row):
     return row.get("$schema", "").split("/")[-2]
 
 
+# Version-source tags often carry channel, build or stack segments that are not
+# part of the customer-facing application version. Only remove segments that do
+# not distinguish the application release; JDK, pre-release and date/build parts
+# stay. OS base-image names and edition/channel markers are display noise.
+VERSION_NOISE_SUFFIXES = {
+    "0", "alpine", "apache", "bookworm", "bullseye", "buster", "ce", "cli",
+    "community", "debian", "focal", "fpm", "jammy", "jupyter", "latest",
+    "lts", "management", "noble", "slim", "temurin", "trixie", "ubuntu", "xe",
+}
+VERSION_NOISE_PATTERNS = (
+    re.compile(r"ce(?:\.\d+)?", re.IGNORECASE),
+    re.compile(r"ls\d+", re.IGNORECASE),
+)
+DATE_BUILD_VERSION = re.compile(r"(\d{4}-\d{2}-\d{2})\.\d+")
+
+
+def strip_version_noise(value):
+    """Remove a leading v and non-meaningful trailing hyphen/date-build parts.
+
+    The version source may use a Docker tag such as ``v0.64-lts``,
+    ``4.4-management`` or ``9.0-cli-ls84``. The customer-facing release is the
+    numeric part; channel/build/stack suffixes are noise. Meaningful suffixes
+    such as ``rc.2``, ``jdk21`` or a date stay in place. A date release's
+    trailing build number (for example ``2026-05-20.143``) is dropped.
+    """
+    version = str(value).strip()
+    if re.match(r"^[vV](?=\d)", version):
+        version = version[1:]
+    parts = version.split("-")
+    while len(parts) > 1:
+        tail = parts[-1]
+        if tail.casefold() in VERSION_NOISE_SUFFIXES or any(
+                pattern.fullmatch(tail) for pattern in VERSION_NOISE_PATTERNS):
+            parts.pop()
+            continue
+        break
+    version = "-".join(parts)
+    date_build = DATE_BUILD_VERSION.fullmatch(version)
+    return date_build.group(1) if date_build else version
+
+
 def explicit_versions(values):
-    """Keep exact versions: display-version rounding must not merge distinct plans."""
-    result = []
+    """Return clean, unique, customer-facing version labels.
+
+    A version source is never rejected for its shape. Leading ``v`` and
+    non-meaningful suffixes are removed. If two distinct source tags collapse
+    to one clean label, the original tags are retained so the Plans remain
+    distinguishable instead of blocking the update.
+    """
+    sources = []
     for raw in values:
         version = str(raw).strip()
         if not version or version.casefold() == "latest" or not draft.is_community_version(version):
             continue
-        if not re.fullmatch(r"[0-9][A-Za-z0-9._+-]{0,99}", version):
-            raise ValueError("application version is not a supported explicit release")
-        if version not in result:
-            result.append(version)
-    if not result:
-        raise ValueError("version plans require at least one explicit non-commercial release")
+        if re.match(r"^[vV](?=\d)", version):
+            version = version[1:]
+        if version not in sources:
+            sources.append(version)
+    grouped = {}
+    for source in sources:
+        label = strip_version_noise(source)
+        if not label or label.casefold() == "latest":
+            continue
+        grouped.setdefault(label, []).append(source)
+    result = []
+    for label, group in grouped.items():
+        result.extend([label] if len(group) == 1 else group)
     return result
 
 
@@ -51,22 +105,20 @@ def version_plan_id(version):
 
 def render_plans(item, values, template_path=draft.TEMPLATE):
     versions = explicit_versions(values)
-    # Plan copy shows the same two-component display version as the offer copy.
-    # Two releases that collapse to one label would produce indistinguishable
-    # Plans, so refuse that request instead of merging or duplicating them.
-    displays = {}
+    # The display is the clean two-component version unless two distinct
+    # releases would share it. In that case keep the full label for those
+    # Plans; never reject the update because of a version collision.
+    display_counts = {}
     for version in versions:
         display = display_version(version)
-        if display in displays:
-            raise ValueError(
-                f"versions {displays[display]} and {version} share display version {display}; "
-                "keep one release per displayed version before creating plans")
-        displays[display] = version
+        display_counts[display] = display_counts.get(display, 0) + 1
     template, roots = draft.template_context(item, template_path=template_path)
     source = template["draftSetup"]["plan"]
     result = []
     for version in versions:
         display = display_version(version)
+        if display_counts[display] > 1:
+            display = version
         context = copy.deepcopy(roots)
         context["versions"].update({"version": display, "choice": " " + display,
                                     "included": " " + display, "selection": "", "multi": False,
@@ -140,7 +192,7 @@ def build(tree, item, values, offer_id):
         raise ValueError("duplicate plan identities")
     baseline = existing.get("standard")
     baseline_version = None
-    if baseline:
+    if baseline and generated:
         old_copy = setup.resource(tree, "plan-listing", plan=baseline["id"], kind="azureVM-plan", languageId="en-us")
         old_name = old_copy.get("name", "")
         legacy = {f"{item['trademark']} Self-Hosted", f"{item['trademark']} on Azure"}
@@ -152,7 +204,7 @@ def build(tree, item, values, offer_id):
             for rendered in generated:
                 # Match the display label, while still accepting a previously
                 # saved patch release such as 0.92.3 for the 0.92 Plan.
-                if re.match(re.escape(title_trademark) + r"\s+"
+                if re.match(re.escape(title_trademark) + r"\s+[vV]?"
                             + re.escape(rendered["displayVersion"]) + r"(?:[.\s]|$)", old_name):
                     baseline_version = rendered["version"]
                     break

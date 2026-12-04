@@ -141,7 +141,8 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     generated = updates.render_plans(item, values)
     # Creation renderer enforces eight-character NEW IDs; the external ID here
     # is immutable and can be a legacy published identifier instead.
-    authored = draft.build(item, "render00", version_options=values)
+    authored = draft.build(item, "render00",
+                           version_options=updates.explicit_versions(values))
     rows = []
     if state == "draft" or mode == "Product information":
         listing = edit(tree, "listing", kind="azureVM", languageId="en-us")
@@ -174,7 +175,8 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
         settings = template["planConfiguration"]
         # Rewrite every existing overview using CURRENT releases, never parse or
         # pin an old draft version. Surplus plans use the first current release.
-        for index in range(max(len(existing), len(generated))):
+        # With no explicit release, refresh offer-level copy and leave plans as-is.
+        for index in range(max(len(existing), len(generated)) if generated else 0):
             rendered = generated[index] if index < len(generated) else generated[0]
             text = {key: rendered[key] for key in draft.PLAN_FIELDS}
             if index < len(existing):
@@ -281,8 +283,10 @@ def prepare(item, values, identities, mode, token, code=None, timeout=60):
         tree, state, external, seller = target(external, token, timeout)
         if not code and state != "published":
             raise ValueError("draft offers require an explicit offer id")
-        config, audience, markets = (reference_config(seller, token, timeout,
-                                                    need_markets=not any(updates.kind(row) == "plan" for row in tree["resources"]))
+        config, audience, markets = (reference_config(
+            seller, token, timeout,
+            need_markets=(bool(updates.explicit_versions(values))
+                          and not any(updates.kind(row) == "plan" for row in tree["resources"])))
                                      if state == "draft" else (None, None, None))
         payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets)
         # Closed deterministic rendering plus current schemas; no lifecycle,
@@ -310,7 +314,8 @@ def validate_plan(plan, approved_hash, item, values, identities, mode):
             or not plan.get("targets") or plan.get("app") != item["id"] or plan.get("updateType") != mode
             or plan.get("planHash") != digest(unhashed) or plan["planHash"] != approved_hash
             or plan.get("sourceHash") != source_hash(item, values, mode, identities)):
-        raise ValueError("reviewed plan identity, approval hash or source snapshot differs")
+        raise ValueError("reviewed plan identity, approval hash or source snapshot differs; "
+                         "re-run plan and review the new plan hash")
 
 
 def markdown(plan):
