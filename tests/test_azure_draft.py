@@ -48,10 +48,17 @@ class AzureDraftTests(unittest.TestCase):
 
     def test_bold_headings_and_no_console_version(self):
         listing = service.build(ITEM, "test1234", websoft9_version="2.2.8")["resources"][1]
-        self.assertIn("<p><b>Why it stays yours</b></p>", listing["description"])
+        self.assertIn("<p><b>Built for ownership</b></p>", listing["description"])
         self.assertNotIn("<h3>", listing["description"])
         self.assertIn("Websoft9 Console for lifecycle operations", listing["description"])
         self.assertNotIn("2.2.8", listing["description"])
+        service.validate_listing(listing)
+
+    def test_usage_instructions_render_as_an_ordered_list(self):
+        listing = service.build(ITEM, "test1234")["resources"][1]
+        self.assertIn("<p><b>Usage instructions</b></p>\n<ol><li>Launch the instance and note its public IP.</li>",
+                      listing["description"])
+        self.assertNotIn("1. Launch", listing["description"])
         service.validate_listing(listing)
 
     def test_apostrophe_style_warns_with_compliant_wording(self):
@@ -73,7 +80,7 @@ class AzureDraftTests(unittest.TestCase):
     def test_bold_heading_escapes_source_html(self):
         with tempfile.TemporaryDirectory() as tmp:
             template = json.loads(service.TEMPLATE.read_text())
-            template["listingCopy"]["descriptionSections"][1]["heading"] = "{catalog.overview}"
+            template["listingCopy"]["descriptionSections"][2]["heading"] = "{catalog.overview}"
             path = Path(tmp) / "template.json"
             path.write_text(json.dumps(template))
             listing = service.build({**ITEM, "overview": "<script>unsafe</script>"}, "test1234", template_path=path)["resources"][1]
@@ -91,33 +98,39 @@ class AzureDraftTests(unittest.TestCase):
         listing = payload["resources"][1]
         self.assertEqual(payload["resources"][0]["alias"], "Odoo with Websoft9")
         self.assertIn("Odoo Community Edition 19/18/17/16/15 for selection", listing["description"])
+        self.assertIn("Enterprise Operation, Sales management.", listing["description"])
         self.assertIn("Related components: PostgreSQL", listing["description"])
         self.assertIn("Odoo 19, 18, 17, 16, or 15 Community Edition", listing["shortDescription"])
         self.assertNotIn("Websoft9 2.2.8", listing["description"])
         self.assertNotIn("19-enterprise", listing["description"])
         self.assertIn("<ul><li>", listing["description"])
-        for heading in ("Why it stays yours", "What is included", "Usage instructions", "Your data and updates", "Security", "Free 24/7 support", "Trademark statement"):
+        self.assertIn("<ol><li>", listing["description"])
+        for heading in ("Use cases", "What is included", "Built for ownership", "Usage instructions",
+                        "Data & update control", "Security", "Free 24/7 support", "Trademark statement"):
             self.assertIn(f"<p><b>{html.escape(heading)}</b></p>", listing["description"])
 
     def test_search_summary_and_short_description_share_display_version(self):
         item = {**ITEM, "hasEnterprise": True}
         listing = service.build(item, "test1234", version_options=["0.92.3"])["resources"][1]
+        self.assertIn("Activepieces Community Edition 0.92", listing["searchResultSummary"])
+        self.assertIn("Activepieces 0.92 Community Edition", listing["shortDescription"])
         for field in ("searchResultSummary", "shortDescription"):
-            self.assertIn("Activepieces 0.92 Community Edition", listing[field])
             self.assertNotIn("0.92.3", listing[field])
         self.assertLessEqual(len(listing["searchResultSummary"]), 150)
         odoo = {"id": "odoo", "trademark": "Odoo", "summary": "ERP", "overview": "ERP.", "hasEnterprise": True}
         multi = service.build(odoo, "test1234", version_options=["19.0.1", "18.0.2"])["resources"][1]
+        self.assertIn("Odoo Community Edition 19.0/18.0 for selection", multi["searchResultSummary"])
+        self.assertIn("Odoo 19.0 or 18.0 Community Edition", multi["shortDescription"])
         for field in ("searchResultSummary", "shortDescription"):
-            self.assertIn("Odoo 19.0 or 18.0 Community Edition", multi[field])
             self.assertNotIn("19.0.1", multi[field])
 
     def test_long_name_search_summary_fallback_keeps_display_version(self):
         item = {"id": "wordpresspro", "trademark": "WordPress with Cache",
                 "summary": "Caching", "overview": "Cache.", "hasEnterprise": True}
         listing = service.build(item, "test1234", version_options=["6.8.2"])["resources"][1]
+        self.assertIn("WordPress with Cache Community Edition 6.8", listing["searchResultSummary"])
+        self.assertIn("WordPress with Cache 6.8 Community Edition", listing["shortDescription"])
         for field in ("searchResultSummary", "shortDescription"):
-            self.assertIn("WordPress with Cache 6.8 Community Edition", listing[field])
             self.assertNotIn("6.8.2", listing[field])
         self.assertLessEqual(len(listing["searchResultSummary"]), 150)
 
@@ -152,7 +165,8 @@ class AzureDraftTests(unittest.TestCase):
         description = service.build(canonical, "test1234")["resources"][1]["description"]
         self.assertNotIn("Community Edition", description)
         self.assertNotIn("PostgreSQL", description)
-        self.assertNotIn("<p><b>Use Cases</b></p>", description)
+        self.assertNotIn("<p><b>Use cases</b></p>", description)
+        self.assertNotIn("<p>.</p>", description)
 
     def test_listing_field_contract(self):
         for field, maximum in (("title", 200), ("searchResultSummary", 150),

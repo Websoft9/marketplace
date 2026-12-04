@@ -60,8 +60,8 @@
   },
   "listingCopy": {
     "name": "{branding.titleTrademark} on Azure - Ready in Minutes",
-    "searchResultsSummary": "Set up {catalog.trademark}{versions.choice}{editions.labelSpaced} from the browser with optional SSH; manage HTTPS and backups in a web console, with SLA-backed support.",
-    "searchResultsSummaryFallback": "Set up {catalog.trademark}{versions.choice}{editions.labelSpaced} with optional SSH; manage HTTPS and backups in the browser.",
+    "searchResultsSummary": "Set up {catalog.trademark}{editions.labelSpaced}{versions.included} from the browser with optional SSH; manage HTTPS and backups in a web console, with SLA-backed support.",
+    "searchResultsSummaryFallback": "Set up {catalog.trademark}{editions.labelSpaced}{versions.included} with optional SSH; manage HTTPS and backups in the browser.",
     "shortDescription": "Pre-configured, customizable, secure, one-click to deploy {catalog.trademark}{versions.choice}{editions.labelSpaced} from the browser with optional SSH; manage HTTPS, backups and monitoring in a web console, with SLA-backed support.",
     "descriptionSections": [
       {
@@ -69,14 +69,8 @@
         "text": "{catalog.overview} This Azure image runs {catalog.trademark}{versions.choice}{editions.labelSpaced} built for production in your own subscription, rebuilt monthly and versioned per release. Operate it over SSH with the native Docker CLI, or from the Websoft9 Console, whichever your team prefers."
       },
       {
-        "heading": "Why it stays yours",
-        "items": [
-          "Stock {catalog.trademark}{editions.labelSpaced}: pure upstream release, unmodified core, standard extension paths.",
-          "Your database, your data: bundled database or your own managed instance; database and application files stay in your account.",
-          "Upgrade on your schedule: every release is versioned and dated, with documented upgrade and rollback steps.",
-          "No Console dependency: {catalog.trademark} runs as a plain Docker Compose stack, so stopping the Console does not stop {catalog.trademark}.",
-          "Bring your own tools: your modules, AI agents and automation connect through standard interfaces, scoped to what you allow."
-        ]
+        "heading": "Use cases",
+        "text": "{catalog.usecases | join: ', ', '.'}"
       },
       {
         "heading": "What is included",
@@ -88,20 +82,31 @@
         ]
       },
       {
-        "heading": "Usage instructions",
+        "heading": "Built for ownership",
         "items": [
-          "1. Launch the instance and note its public IP.",
-          "2. Open https://<public-ip>:9000 and finish the Console setup wizard.",
-          "3. Initialize {catalog.trademark} in the Console — it creates or connects the database and shows the app URL."
+          "Stock {catalog.trademark}{editions.labelSpaced}: pure upstream release, unmodified core, standard extension paths.",
+          "Choose your database: bundled container included, or connect your own managed instance.",
+          "Upgrade on your schedule: every release is versioned and dated, with documented upgrade and rollback steps.",
+          "No Console dependency: {catalog.trademark} runs as a standalone Docker Compose stack.",
+          "No vendor lock-in: bring your own AI agents, modules and automation tools via open interfaces."
         ]
       },
       {
-        "heading": "Your data and updates",
+        "heading": "Usage instructions",
+        "ordered": true,
+        "items": [
+          "Launch the instance and note its public IP.",
+          "Open https://<public-ip>:9000 and finish the Console setup wizard.",
+          "Initialize {catalog.trademark} in the Console — it creates or connects the database and shows the app URL."
+        ]
+      },
+      {
+        "heading": "Data & update control",
         "text": "The image is kept current, and your data stays with you.",
         "items": [
           "Updates: monthly rebuilds; security fixes in 5 business days; validated updates, no rebuild.",
-          "Database: built in on the VM, or use Azure Cloud Database instead.",
-          "Application data: stored in the native Docker volume data directory.",
+          "Database: bundled on the VM, or connect your own Azure managed database service.",
+          "Application data: persisted in Docker volumes, fully under your control.",
           "Backups: scheduled in the web console — volume-level and incremental; verify a restore before production."
         ]
       },

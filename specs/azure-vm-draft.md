@@ -28,11 +28,12 @@ No template inheritance or seller override layer is required. That future
 template/account routing is not implemented by this rename.
 
 The offer alias is `{catalog.trademark} with Websoft9`, independent of public
-title branding. Long description follows `list-sample.md`: intro, Why it stays
-yours, What's included, Usage instructions, Your data and updates, Security,
-Free 24/7 support and Trademark statement. Sections contain escaped paragraph text and,
-where needed, `items` rendered as HTML `ul`/`li`; source HTML is never trusted.
-Optional `afterText` follows a section's list. The generic public title uses
+title branding. Long description follows `list-sample.md`: intro, Use cases,
+What is included, Built for ownership, Usage instructions, Data & update control,
+Security, Free 24/7 support and Trademark statement. Sections contain escaped paragraph text and,
+where needed, `items` rendered as HTML `ul`/`li`; set `"ordered": true` to render the
+list as `ol`/`li`. Source HTML is never trusted. Optional `afterText` follows a
+section's list. The generic public title uses
 `branding.titleTrademark`, removing the previous automation-only wording.
 
 AWS and Azure share `version_values`, `edition_values`, `branding_values` and
@@ -101,7 +102,7 @@ per-product copy file does not need to repeat limits or rules.
 | `name` | `title` | 200 characters, no emoji | Offer title |
 | `searchResultsSummary` | `searchResultSummary` | 150 | Search result line |
 | `shortDescription` | `shortDescription` | 256 | One paragraph on the details page |
-| `descriptionSections` | `description` | 5,000 including HTML | `<p><b>` headings, `<p>`, `<ul><li>` |
+| `descriptionSections` | `description` | 5,000 including HTML | `<p><b>` headings, `<p>`, `<ul><li>` / `<ol><li>` |
 | `usefulLinks` | `generalLinks` | — | Link list |
 | `privacyPolicyUrl` | `privacyPolicyLink` | HTTPS URL | Separate field |
 | `supportWebsite` | `globalSupportWebsite` | HTTPS URL | Separate field |
@@ -122,7 +123,8 @@ are the Microsoft Marketplace listing limits for the search summary, short and
 long description, not values that the VM-specific schema restates.
 Confirm them in Partner Center before submitting, because the VM page itself
 does not repeat them. The description HTML follows Microsoft's supported tag
-list, with `p`/`b` for bold section headings, `p` for text and `ul`/`li` for lists.
+list, with `p`/`b` for bold section headings, `p` for text and `ul`/`li` for
+unordered lists or `ol`/`li` when the section sets `"ordered": true`.
 
 Consequences of that field map, implemented by the adapter instead of restated
 in each copy file:
@@ -133,8 +135,10 @@ in each copy file:
   support website.
 - The description is assembled from sections; source text is HTML-escaped.
   The renderer emits only the supported tags above. Microsoft also supports
-  ordered lists and other inline formatting, but the renderer does not emit them, so
-  authored Markdown would reach the page as literal text.
+  other inline formatting, but the renderer does not emit it, so
+  authored Markdown would reach the page as literal text. Numbered source
+  prefixes such as `1.` are not needed: mark the section ordered and the
+  renderer emits an `ol`.
 - `validate_listing` (called by `validate_payload`) rejects unsupported tags,
   over-limit or empty fields, emoji in the title, and links that are not
   unsigned HTTPS URLs.

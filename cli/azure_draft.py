@@ -42,10 +42,10 @@ PLAN_FIELDS = {
     "summary": {"max": 150},
     "description": {"max": None},
 }
-# The renderer emits bold headings and these block tags. Azure also supports i/br/ol, but
+# The renderer emits bold headings and these block tags. Azure also supports i/br, but
 # authored copy stays inside the rendered set so unsupported markup is caught
 # locally instead of reaching the page as literal text.
-DESCRIPTION_TAGS = {"b", "p", "ul", "li"}
+DESCRIPTION_TAGS = {"b", "p", "ul", "ol", "li"}
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\uFE0F]")
 HTML_TAG = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)")
 STYLE_APOSTROPHE = re.compile(r"\b([A-Za-z]+)(['\u2019])(s|t|re|ve|ll|d|m)\b")
@@ -170,9 +170,12 @@ def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
     description = []
     rendered = []
     for section in copy["descriptionSections"]:
-        if (set(section) - {"heading", "text", "items", "afterText"}
+        if (set(section) - {"heading", "text", "items", "afterText", "ordered"}
                 or "heading" not in section or not ({"text", "items"} & set(section))):
             raise ValueError("invalid Azure description section")
+        ordered = section.get("ordered", False)
+        if not isinstance(ordered, bool) or (ordered and "items" not in section):
+            raise ValueError("Azure description ordered flag requires an items array")
         heading = text(section["heading"])
         rendered.append(heading)
         if set(section) == {"heading", "text"} and not text(section["text"]).strip():
@@ -188,7 +191,8 @@ def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
                 raise ValueError("Azure description items must be a non-empty array")
             items = [text(value) for value in section["items"]]
             rendered.extend(items)
-            description.append("<ul>" + "".join(f"<li>{html.escape(value)}</li>" for value in items) + "</ul>")
+            tag = "ol" if ordered else "ul"
+            description.append(f"<{tag}>" + "".join(f"<li>{html.escape(value)}</li>" for value in items) + f"</{tag}>")
         if "afterText" in section:
             after = text(section["afterText"])
             rendered.append(after)
