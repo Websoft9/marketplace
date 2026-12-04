@@ -11,6 +11,8 @@ from . import azure_draft_update as updates, azure_market as azure, offer_resolv
 from .offer import digest, read_json
 
 MODES = ("Product information", "Asset")
+OFFER_RESOURCES = {"product", "listing", "property", "price-and-availability-offer", "reseller", "listing-asset"}
+PLAN_RESOURCES = {"plan", "plan-listing", "price-and-availability-plan", "virtual-machine-plan-technical-configuration"}
 
 
 def offer_id(code):
@@ -143,30 +145,28 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     # is immutable and can be a legacy published identifier instead.
     authored = draft.build(item, "render00",
                            version_options=updates.explicit_versions(values))
-    rows = []
-    if state == "draft" or mode == "Product information":
-        listing = edit(tree, "listing", kind="azureVM", languageId="en-us")
-        listing.update({key: value for key, value in authored["resources"][1].items()
-                        if key not in {"$schema", "resourceName", "product"}})
-        if state == "draft":
-            if not contacts or not audience:
-                raise ValueError("full draft update requires reviewed contact and audience configuration")
-            listing.update(copy.deepcopy(contacts))
-        draft.validate_listing(listing)
-        rows.append(listing)
+    # Both Action modes synchronize the complete offer configuration. Publication
+    # state controls only whether plan resources may be refreshed below.
+    if not contacts or not audience:
+        raise ValueError("full offer update requires reviewed contact and audience configuration")
+    listing = edit(tree, "listing", kind="azureVM", languageId="en-us")
+    listing.update({key: value for key, value in authored["resources"][1].items()
+                    if key not in {"$schema", "resourceName", "product"}})
+    listing.update(copy.deepcopy(contacts))
+    draft.validate_listing(listing)
+    product = edit(tree, "product")
+    product.pop("lifecycleState", None)
+    product["alias"] = authored["resources"][0]["alias"]
+    prop = edit(tree, "property", kind="azureVM")
+    prop.update({"termsConditions": template["draftSetup"]["termsConditions"],
+                 "termsOfUseUrl": "", "termsOfUse": "", "standardContractAmendment": "",
+                 "customAmendments": [], "categories": template["draftSetup"]["categories"]})
+    availability = edit(tree, "price-and-availability-offer")
+    availability["previewAudiences"] = [copy.deepcopy(audience)]
+    reseller = edit(tree, "reseller")
+    reseller.update(template["resellConfiguration"])
+    rows = [listing, product, prop, availability, reseller]
     if state == "draft":
-        product = edit(tree, "product")
-        product.pop("lifecycleState", None)
-        product["alias"] = authored["resources"][0]["alias"]
-        prop = edit(tree, "property", kind="azureVM")
-        prop.update({"termsConditions": template["draftSetup"]["termsConditions"],
-                     "termsOfUseUrl": "", "termsOfUse": "", "standardContractAmendment": "",
-                     "customAmendments": [], "categories": template["draftSetup"]["categories"]})
-        availability = edit(tree, "price-and-availability-offer")
-        availability["previewAudiences"] = [copy.deepcopy(audience)]
-        reseller = edit(tree, "reseller")
-        reseller.update(template["resellConfiguration"])
-        rows.extend([product, prop, availability, reseller])
         existing = sorted((row for row in tree["resources"] if updates.kind(row) == "plan"),
                           key=lambda row: (row["identity"]["externalId"] != "standard", row["identity"]["externalId"]))
         ids = [row["identity"]["externalId"] for row in existing]
@@ -221,21 +221,20 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
             technical["skus"] = [{"imageType": settings["imageType"], "skuId": "standard",
                                    "securityType": settings["securityType"]}]
             rows.extend([plan, listing, price, technical])
-    if state == "draft" or mode == "Asset":
-        if template["draftSetup"]["logoUrl"] != setup.LOGO_URL:
-            raise ValueError("template logo source requires review before update")
-        rows.extend(logos(tree, template["draftSetup"]["logoUrl"]))
+    if template["draftSetup"]["logoUrl"] != setup.LOGO_URL:
+        raise ValueError("template logo source requires review before update")
+    rows.extend(logos(tree, template["draftSetup"]["logoUrl"]))
     validate_scope(rows, state)
     return {"$schema": draft.schema("configure"), "resources": rows}, generated
 
 
 def validate_scope(rows, state):
-    allowed = {"product", "listing", "property", "price-and-availability-offer", "reseller", "plan",
-               "plan-listing", "price-and-availability-plan", "virtual-machine-plan-technical-configuration", "listing-asset"}
-    if state == "published":
-        allowed = {"listing", "listing-asset"}
+    if state not in {"draft", "published"}:
+        raise ValueError("unsupported publication state")
+    allowed = OFFER_RESOURCES | PLAN_RESOURCES if state == "draft" else OFFER_RESOURCES
     for row in rows:
-        if updates.kind(row) not in allowed or "lifecycleState" in row:
+        if (updates.kind(row) not in allowed or "lifecycleState" in row
+                or (state == "published" and "plan" in row)):
             raise ValueError("offer update contains a forbidden resource or lifecycle write")
 
 
@@ -283,19 +282,16 @@ def prepare(item, values, identities, mode, token, code=None, timeout=60):
         tree, state, external, seller = target(external, token, timeout)
         if not code and state != "published":
             raise ValueError("draft offers require an explicit offer id")
-        config, audience, markets = (reference_config(
+        config, audience, markets = reference_config(
             seller, token, timeout,
-            need_markets=(bool(updates.explicit_versions(values))
+            need_markets=(state == "draft" and bool(updates.explicit_versions(values))
                           and not any(updates.kind(row) == "plan" for row in tree["resources"])))
-                                     if state == "draft" else (None, None, None))
         payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets)
         # Closed deterministic rendering plus current schemas; no lifecycle,
         # submission, audience sync, VM image upload or published plan writes.
-        if state == "published" and any(updates.kind(row) not in {"listing", "listing-asset"}
-                                         for row in payload["resources"]):
-            raise ValueError("published offer updates must never write plans")
+        validate_scope(payload["resources"], state)
         setup.validate_current_schemas(payload, timeout, documents=schemas)
-        logo_metadata = setup.fetch_logo(timeout) if state == "draft" or mode == "Asset" else {}
+        logo_metadata = setup.fetch_logo(timeout)
         targets.append({"offerId": external, "productId": tree["root"], "publicationState": state,
                         "snapshotHash": updates.snapshot(tree), "payloadHash": digest(payload),
                         "changes": changes(payload, tree), "recommendedPlans": recommended if state == "published" else [],
@@ -328,7 +324,9 @@ def markdown(plan):
             lines += ["Full template refresh, including all existing plan overviews; old draft versions do not pin copy.",
                       "Contacts, CSP, preview audience, pricing, technical settings and logos are refreshed. Existing VM images are preserved.", ""]
         else:
-            lines += ["No plan will be created or updated (including pricing and technical configuration).", ""]
+            lines += ["Full offer template refresh in both update modes: alias, English listing, contacts, CSP, terms, categories, preview audience, reseller and logos.",
+                      "Preview audiences are replaced with the single reviewed VMLab subscription; contract amendments are cleared.",
+                      "No plan will be created or updated (including pricing and technical configuration).", ""]
         for change in target_row["changes"]:
             lines += [f"#### {change['resource']} — {change['id']}", ""]
             for field, diff in change["fields"].items():

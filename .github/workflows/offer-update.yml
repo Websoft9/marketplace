@@ -21,7 +21,7 @@ on:
           - aws
           - azure-vmlab
       update_type:
-        description: "Update type"
+        description: "Update type (Azure: full configuration refresh, except published plans)"
         required: true
         default: Product information
         type: choice

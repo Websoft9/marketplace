@@ -32,7 +32,7 @@ The cloud choices are **aws** and **azure-vmlab**. The AWS field-group,
 resolution and ChangeSet rules below are unchanged. Azure uses a separate
 existing-offer adapter: drafts require an explicit `product_code`/Offer ID and
 refresh all template configuration regardless of update type; published offers
-update only the selected Offer field group, never write any plan, and show
+refresh all non-plan template configuration in either update type, never write any plan, and show
 suggested plan `name`, `summary`, `description` in the summary. Label must remain
 Auto. Both branches retain artifacts and protected Environment approval. Azure
 saves Partner Center draft configuration only, without automatic publication.
@@ -43,7 +43,8 @@ credentials, redaction and recovery rules. The remaining section describes AWS.
 application and one cloud. The form has `appid`, `cloud`, `update_type`,
 `product_code` and `label`; there is no display-name override. `update_type`
 appears below cloud and is a single choice: **Product information** (default)
-or **Asset**. One run updates only the selected field group. Run names include
+or **Asset**. For AWS, one run updates only the selected field group; Azure always
+refreshes the full template scope described above. Run names include
 the update type and `appid`; artifacts use `appid`. `label` defaults to **Auto**,
 which passes no forced `--offer` and keeps
 automatic label detection. **Remove label** forces `--offer=base` for the specified

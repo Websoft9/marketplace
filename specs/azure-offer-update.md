@@ -59,9 +59,9 @@ under `vendors[id=vmlab].azureConfiguration`, selected by the template's
 `phone` (digits and spaces only); `cloudSolutionProviderMarketingMaterials`
 contains an unsigned HTTPS URL without credentials. No CSP environment inputs
 or reference-offer CSP fallback are used. The four fields contain user-confirmed
-business values. Incomplete metadata is valid staging data
-and does not block copy-only/published updates, but draft refresh stops with the
-configuration path until all fields are populated and valid. CSP metadata is
+business values. Incomplete metadata is valid staging data,
+but both draft and published offer refreshes stop with the configuration path
+until all fields are populated and valid. CSP metadata is
 included in the existing vendor/source approval hash; changes require a new plan.
 
 Existing VM image versions are preserved exactly, never copied into new plans.
@@ -69,11 +69,29 @@ An existing image/SKU configuration incompatible with the template blocks refres
 image migration is not authorized. New plans have no image versions. Template
 capability flags and OS/version copy are authoring claims, not verified image facts.
 
-## Published: no plan writes
+## Published: full offer refresh, no plan writes
 
-- **Product information** updates only English Offer listing fields.
-- **Asset** refreshes only the three authorized Offer logo slots.
-- Neither mode sends a plan, plan-listing, plan pricing or plan technical resource.
+- **Product information** and **Asset** both refresh all non-plan template
+  configuration. These choices remain accepted for workflow compatibility; they
+  do not restrict the Azure refresh to copy or logos. AWS field-group behavior is
+  unchanged.
+- Product alias and all English Offer listing copy/links are refreshed, together
+  with support, engineering and CSP contacts and the CSP marketing URL.
+- Standard Microsoft terms and template categories replace the previous values;
+  custom terms, standard-contract amendments and custom amendments are cleared.
+- Preview Audience is **replaced**, not appended: exactly one reviewed VMLab
+  subscription remains. Template reseller/CSP opt-in and all three authorized
+  Offer logo slots are refreshed, even if unchanged.
+- Contacts and the preview subscription use the same validated reference sources
+  as draft refresh; CSP uses vendor metadata. Both modes fetch and bind the logo
+  bytes to approval. Missing/invalid configuration stops planning before any write.
+- Existing resource IDs and product identity remain unchanged. Fields not authored
+  by the template are preserved, not invented from unrelated offers. Only the
+  supported offer configuration resources (`product`, `listing`, `property`,
+  `price-and-availability-offer`, `reseller`, `listing-asset`) are submitted;
+  operational resources such as submissions are not configuration to replay.
+- Neither mode sends a plan, plan-listing, plan pricing or plan technical resource,
+  or any resource containing a `plan` reference.
   No draft/live plan is touched or created, even when a newer app version exists.
 - The Action summary shows suggested **name**, **summary**, **description** for
   each current explicit non-commercial release, marked manual reference only and
@@ -152,6 +170,6 @@ Verified against [Product Ingestion API documentation](https://learn.microsoft.c
 the [plan pricing schema](https://schema.mp.microsoft.com/schema/price-and-availability-plan/2026-11-01)
 and [VM technical schema](https://schema.mp.microsoft.com/schema/virtual-machine-plan-technical-configuration/2026-11-01).
 Without a submission resource, configure edits affect draft state only.
-Draft, published-information and published-assets fixture payloads were also
+Draft and full-offer published fixture payloads for both update types were also
 validated against current public Microsoft schemas. This is not a live account
 write, business validation or image verification.

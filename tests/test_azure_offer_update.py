@@ -47,20 +47,77 @@ class AzureOfferUpdateTests(unittest.TestCase):
 
     def test_published_product_information_never_sends_any_plan_resource(self):
         payload, suggestions = self.build("published")
-        self.assertEqual([service.updates.kind(row) for row in payload["resources"]], ["listing"])
+        self.assertEqual({service.updates.kind(row) for row in payload["resources"]}, service.OFFER_RESOURCES)
+        self.assertFalse(any("plan" in row for row in payload["resources"]))
         self.assertEqual(len(suggestions), 2)
         for suggestion in suggestions:
             self.assertTrue(set(draft.PLAN_FIELDS) <= suggestion.keys())
             self.assertIn(suggestion["displayVersion"], suggestion["name"])
             if suggestion["version"] != suggestion["displayVersion"]:
                 self.assertNotIn(suggestion["version"], suggestion["name"])
-        self.assertNotIn("cloudSolutionProviderContact", payload["resources"][0])
-        self.assertEqual(payload["resources"][0]["supportContact"], CONTACT)
+        for field, value in CONTACTS.items():
+            self.assertEqual(payload["resources"][0][field], value)
 
-    def test_published_assets_only_send_logos(self):
+    def test_published_assets_refresh_same_full_offer_configuration(self):
         payload, _ = self.build("published", "Asset")
-        self.assertEqual([service.updates.kind(row) for row in payload["resources"]], ["listing-asset"] * 3)
-        self.assertTrue(all(row["url"] == setup.LOGO_URL for row in payload["resources"]))
+        information, _ = self.build("published", "Product information")
+        self.assertEqual(payload, information)
+        logos = [row for row in payload["resources"] if service.updates.kind(row) == "listing-asset"]
+        self.assertEqual(len(logos), 3)
+        self.assertTrue(all(row["url"] == setup.LOGO_URL for row in logos))
+
+    def test_published_overwrites_offer_settings_without_mutating_identity_or_plans(self):
+        product = setup.resource(self.tree, "product")
+        product["lifecycleState"] = "generallyAvailable"
+        prop = setup.resource(self.tree, "property")
+        prop.update({"termsOfUseUrl": "https://example.com/old-terms", "termsOfUse": "Old terms",
+                     "standardContractAmendment": "Old amendment", "customAmendments": [{"text": "Old"}]})
+        availability = setup.resource(self.tree, "price-and-availability-offer")
+        availability["previewAudiences"] = [{"type": "subscription", "id": JOB, "label": "Old"}, AUDIENCE]
+        listing = setup.resource(self.tree, "listing")
+        listing["supportContact"] = {**CONTACT, "email": "old@example.com"}
+        # Published plan/image settings may be incompatible with the draft
+        # template: neither mode may inspect, repair or submit those resources.
+        setup.resource(self.tree, "virtual-machine-plan-technical-configuration")["vmImageVersions"] = [
+            {"versionNumber": "1.0.0", "source": "private-image-uri"}]
+        before = copy.deepcopy(self.tree)
+        for mode in service.MODES:
+            with self.subTest(mode=mode):
+                payload, _ = self.build("published", mode)
+                self.assertEqual(setup.resource(payload, "product")["alias"], "Activepieces with Websoft9")
+                self.assertEqual(setup.resource(payload, "product")["identity"], product["identity"])
+                self.assertNotIn("lifecycleState", setup.resource(payload, "product"))
+                self.assertEqual(setup.resource(payload, "listing")["supportContact"], CONTACT)
+                actual = setup.resource(payload, "property")
+                self.assertEqual(actual["termsConditions"], "standardMicrosoft")
+                self.assertEqual(actual["categories"], read_json(draft.TEMPLATE)["draftSetup"]["categories"])
+                for field in ("termsOfUseUrl", "termsOfUse", "standardContractAmendment"):
+                    self.assertEqual(actual[field], "")
+                self.assertEqual(actual["customAmendments"], [])
+                self.assertEqual(setup.resource(payload, "price-and-availability-offer")["previewAudiences"], [AUDIENCE])
+                self.assertEqual(setup.resource(payload, "reseller")["resellerChannelState"], "all")
+                self.assertFalse({service.updates.kind(row) for row in payload["resources"]} & service.PLAN_RESOURCES)
+                self.assertEqual(self.tree, before)
+
+    def test_full_update_requires_reference_configuration_in_every_state_and_mode(self):
+        for state in ("draft", "published"):
+            for mode in service.MODES:
+                for contacts, audience in ((None, AUDIENCE), (CONTACTS, None)):
+                    with self.subTest(state=state, mode=mode, contacts=bool(contacts), audience=bool(audience)):
+                        with self.assertRaisesRegex(ValueError, "reviewed contact and audience"):
+                            service.build(self.tree, state, "test1234", ITEM, VERSIONS, mode, contacts, audience)
+
+    def test_scope_blocks_all_published_plan_children_and_operational_resources(self):
+        for kind in service.PLAN_RESOURCES | {"submission", "unknown-resource",
+                                              "price-and-availability-update-private-audiences"}:
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "forbidden"):
+                service.validate_scope([{"$schema": draft.schema(kind)}], "published")
+        for row in ({"$schema": draft.schema("listing-asset"), "plan": PLAN},
+                    {"$schema": draft.schema("product"), "lifecycleState": "deleted"}):
+            with self.assertRaisesRegex(ValueError, "forbidden"):
+                service.validate_scope([row], "published")
+        with self.assertRaisesRegex(ValueError, "unsupported publication state"):
+            service.validate_scope([], "unknown")
 
     def test_draft_refreshes_entire_template_even_in_asset_mode(self):
         for mode in service.MODES:
@@ -146,13 +203,16 @@ class AzureOfferUpdateTests(unittest.TestCase):
         self.tree["resources"].append({"$schema": draft.schema("listing-asset"), "id": "listing-asset/" + PRODUCT.split("/")[1] + "/logo",
                                        "product": PRODUCT, "listing": listing["id"], "type": setup.LOGO_TYPES[0],
                                        "url": "https://example.com/logo.png?sig=super-secret-signature"})
-        payload, _ = self.build()
-        report = {"updateType": "Product information", "planHash": "a" * 64, "targets": [
-            {"offerId": "test1234", "publicationState": "draft", "changes": service.changes(payload, self.tree), "recommendedPlans": []}]}
-        text = json.dumps(report) + service.markdown(report)
-        for secret in (*CONTACT.values(), SUBSCRIPTION, "super-secret-signature"):
-            self.assertNotIn(secret, text)
-        self.assertIn("private values redacted", text)
+        for state in ("draft", "published"):
+            with self.subTest(state=state):
+                payload, _ = self.build(state)
+                report = {"updateType": "Product information", "planHash": "a" * 64, "targets": [
+                    {"offerId": "test1234", "publicationState": state,
+                     "changes": service.changes(payload, self.tree), "recommendedPlans": []}]}
+                text = json.dumps(report) + service.markdown(report)
+                for secret in (*CONTACT.values(), SUBSCRIPTION, "super-secret-signature"):
+                    self.assertNotIn(secret, text)
+                self.assertIn("private values redacted", text)
 
     def test_publication_evidence_fails_closed_and_existing_ids_are_supported(self):
         self.assertEqual(service.publication_state([{"target": {"targetType": "draft"}}]), "draft")
@@ -185,7 +245,30 @@ class AzureOfferUpdateTests(unittest.TestCase):
              mock.patch.object(service, "target", return_value=(self.tree, state, "test1234", {})), \
              mock.patch.object(service, "reference_config", return_value=(CONTACTS, AUDIENCE, ["us"])), \
              mock.patch.object(setup, "validate_current_schemas"), mock.patch.object(setup, "fetch_logo", return_value={}):
-            return service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token", "test1234")
+             return service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token", "test1234")
+
+    def test_prepare_published_fetches_reviewed_configuration_and_logo_in_both_modes(self):
+        for mode in service.MODES:
+            for with_plans in (True, False):
+                tree = copy.deepcopy(self.tree)
+                if not with_plans:
+                    tree["resources"] = [row for row in tree["resources"]
+                                         if service.updates.kind(row) not in service.PLAN_RESOURCES]
+                with self.subTest(mode=mode, with_plans=with_plans), \
+                     mock.patch.object(service, "resolve", return_value=["test1234"]), \
+                     mock.patch.object(service, "target", return_value=(tree, "published", "test1234", {})), \
+                     mock.patch.object(service, "reference_config", return_value=(CONTACTS, AUDIENCE, None)) as references, \
+                     mock.patch.object(setup, "validate_current_schemas") as schemas, \
+                     mock.patch.object(setup, "fetch_logo", return_value={"logoSourceSha256": "reviewed-logo"}) as logo:
+                    plan, payloads = service.prepare(ITEM, VERSIONS, IDENTITIES, mode, "token", "test1234")
+                    references.assert_called_once_with({}, "token", 60, need_markets=False)
+                    logo.assert_called_once_with(60)
+                    schemas.assert_called_once_with(payloads[0], 60, documents={})
+                    self.assertEqual(plan["targets"][0]["logoSourceSha256"], "reviewed-logo")
+                    self.assertFalse(plan["publicationRequested"])
+                    self.assertEqual({row["resource"] for row in plan["targets"][0]["changes"]}, service.OFFER_RESOURCES)
+                    self.assertIn("Preview audiences are replaced", service.markdown(plan))
+                    self.assertIn("No plan will be created or updated", service.markdown(plan))
 
     def test_source_and_plan_hash_bind_review_and_report_shows_three_suggested_fields(self):
         plan, _ = self.prepared()
@@ -217,7 +300,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
             def submit(payload, token):
                 intent = json.loads(output.read_text())
                 self.assertEqual(intent["targets"][0]["requestState"], "prepared-outcome-unknown")
-                self.assertEqual([service.updates.kind(row) for row in payload["resources"]], ["listing"])
+                self.assertEqual({service.updates.kind(row) for row in payload["resources"]}, service.OFFER_RESOURCES)
                 return {"jobId": JOB, "jobStatus": "running", "jobResult": "pending"}
             post.side_effect = submit
             result = CliRunner().invoke(cli, args)

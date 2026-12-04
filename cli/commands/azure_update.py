@@ -28,7 +28,8 @@ def inputs(fn):
         click.option("--catalog", required=True, metavar="SOURCE"),
         click.option("--versions", default=VERSIONS_URL, metavar="SOURCE"),
         click.option("--product-catalog", default=CATALOG_URL, metavar="SOURCE"),
-        click.option("--update-type", type=click.Choice(service.MODES), default="Product information"),
+        click.option("--update-type", type=click.Choice(service.MODES), default="Product information",
+                     help="Both choices refresh full template configuration; published plans are excluded."),
     ):
         fn = option(fn)
     return fn
