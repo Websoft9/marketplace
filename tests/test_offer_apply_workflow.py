@@ -23,7 +23,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                          ["appid", "cloud", "update_type", "product_code", "label"])
         self.assertIn('description: "appid, e.g. odoo"', inputs)
         self.assertIn('description: "cloud"', inputs)
-        self.assertIn('description: "product code / Azure offer id (required for drafts)"', inputs)
+        self.assertIn('description: "Offer code (required for drafts)"', inputs)
         self.assertIn('description: "Label: force only for the specified code"', inputs)
         mode = inputs.split("      update_type:\n", 1)[1].split("      product_code:", 1)[0]
         self.assertIn("type: choice", mode)

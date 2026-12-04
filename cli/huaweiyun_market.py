@@ -6,8 +6,12 @@ send AK/SK, security tokens or cookies to this public website interface.
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
+import socket
+import ssl
+import time
 import urllib.error
 import urllib.request
 from html.parser import HTMLParser
@@ -30,6 +34,8 @@ INTERNATIONAL_API = (
 )
 PAGE_SIZE = 10
 MAX_PAGES = 1000
+MAX_ATTEMPTS = 3
+RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 VISIBILITY_EVIDENCE = (
     "Official China guest seller search, flow_id=101000; verified seller_id/"
     "corporation_name/corporation_url; delivery_code=vm.image, "
@@ -77,7 +83,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _request_page(offset, timeout, platform="huaweiyun"):
+def _transient_network_error(error):
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(reason, ssl.SSLError):
+        return False
+    return (isinstance(reason, (TimeoutError, ConnectionError, http.client.IncompleteRead))
+            or isinstance(reason, socket.gaierror) and reason.errno == socket.EAI_AGAIN)
+
+
+def _request_page(offset, timeout, platform="huaweiyun", *, progress=None):
     endpoint, flow, _, _ = source(platform)
     store_id, _ = supplier(platform)
     payload = {"flow_id": flow, "filter": {"seller_id": store_id},
@@ -92,16 +106,35 @@ def _request_page(offset, timeout, platform="huaweiyun"):
         # Match the international seller page's actual request; flow selects its English data.
         headers["x-language"] = "zh-cn"
     request = urllib.request.Request(endpoint, data=json.dumps(payload).encode(), headers=headers)
-    try:
-        with urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
-            data = json.load(response)
-    except urllib.error.HTTPError as error:
-        raise InventoryError(f"{platform} public store query failed (HTTP {error.code})") from None
-    except Exception as error:
-        raise InventoryError(f"{platform} public store query failed ({type(error).__name__})") from None
-    if not isinstance(data, dict) or data.get("error_code") != "00000000":
-        raise InventoryError(f"{platform} public store returned an unsuccessful or unknown response")
-    return data
+    context = f"{platform} public store page {offset // PAGE_SIZE + 1}"
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            with urllib.request.build_opener(_NoRedirect()).open(request, timeout=timeout) as response:
+                data = json.load(response)
+        except urllib.error.HTTPError as error:
+            reason = f"HTTP {error.code}"
+            retryable = error.code in RETRYABLE_STATUS
+            error.close()
+        except Exception as error:
+            reason = type(error).__name__
+            retryable = _transient_network_error(error)
+        else:
+            if isinstance(data, dict) and data.get("error_code") == "00000000":
+                return data
+            code = data.get("error_code") if isinstance(data, dict) else None
+            # Only expose the observed eight-digit code format, never arbitrary
+            # response text/error_msg. Do not assign undocumented status meanings.
+            retryable = isinstance(code, str) and bool(re.fullmatch(r"[0-9]{8}", code))
+            reason = (f"unsuccessful response (error_code={code})" if retryable
+                      else "unknown response (missing or malformed error_code)")
+        if not retryable or attempt == MAX_ATTEMPTS:
+            raise InventoryError(
+                f"{context}: {reason}; attempts={attempt}/{MAX_ATTEMPTS}"
+            ) from None
+        delay = 2 ** attempt
+        if progress:
+            progress(f"{context}: {reason}; retry {attempt + 1}/{MAX_ATTEMPTS} in {delay}s")
+        time.sleep(delay)
 
 
 class _PlainText(HTMLParser):
@@ -157,8 +190,7 @@ def list_products(*, platform="huaweiyun", timeout=30, progress=None):
     products = []
     for page in range(MAX_PAGES):
         offset = page * PAGE_SIZE
-        data = (_request_page(offset, timeout) if platform == "huaweiyun"
-                else _request_page(offset, timeout, platform))
+        data = _request_page(offset, timeout, platform, progress=progress)
         count = data.get("total")
         pagination = data.get("pagination")
         rows = pagination.get("items") if isinstance(pagination, dict) else None

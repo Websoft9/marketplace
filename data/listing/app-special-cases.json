@@ -34,6 +34,9 @@
     "graylog": {
       "editionLabel": "Open"
     },
+    "prestashop": {
+      "editionLabel": "Classic"
+    },
     "haproxy": {
       "multiOffers": ["Ubuntu", "Debian"]
     },

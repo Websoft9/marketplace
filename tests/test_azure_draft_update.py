@@ -70,15 +70,15 @@ class AzureDraftUpdateTests(unittest.TestCase):
                 "4.4-management", "13.0-latest", "2.21.0-jupyter", "latest-jupyter",
                 "9.0-cli-ls84", "19.5.1-ce.0", "26.9.0.129388-community",
                 "21.3.0-xe", "12.2-0", "8.3-apache", "11.0-jdk21-temurin",
+                "0.1.7-rc.2", "2.0-rc.1",
             ]),
             ["4.4", "13.0", "2.21.0", "9.0", "19.5.1", "26.9.0.129388",
-             "21.3.0", "12.2", "8.3", "11.0-jdk21"])
+             "21.3.0", "12.2", "8.3", "11.0-jdk21", "0.1.7", "2.0"])
 
     def test_meaningful_suffixes_stay_and_collisions_keep_source_tags(self):
         self.assertEqual(
-            service.explicit_versions(["11.0-jdk21-temurin", "11.0-jdk17-temurin",
-                                       "0.1.7-rc.2"]),
-            ["11.0-jdk21", "11.0-jdk17", "0.1.7-rc.2"])
+            service.explicit_versions(["11.0-jdk21-temurin", "11.0-jdk17-temurin"]),
+            ["11.0-jdk21", "11.0-jdk17"])
         self.assertEqual(service.explicit_versions(["2026-05-20.143"]), ["2026-05-20"])
         self.assertEqual(service.explicit_versions(["8.3-apache", "8.3-fpm"]),
                          ["8.3-apache", "8.3-fpm"])

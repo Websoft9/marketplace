@@ -167,8 +167,8 @@ still determine Plan IDs and are recorded in receipts.
 
 A version tag is never rejected for its shape. A leading `v` is removed, along
 with non-meaningful trailing segments such as `-lts`, `-latest`, `-management`,
-`-jupyter`, `-apache`, `-ce`, `-community`, `-xe`, `-cli`, build/serial tails
-and OS base-image codenames. Meaningful segments such as `jdk21`, `rc.2` and
+`-jupyter`, `-apache`, `-ce`, `-community`, `-xe`, `-cli`, `-rc.x`, build/serial
+tails and OS base-image codenames. Meaningful segments such as `jdk21` and
 date-based releases stay. Branch labels such as `main` are accepted. If two
 distinct tags clean to one label, the original tags are kept for those Plans;
 if two labels share the two-component display, the full label is used for the

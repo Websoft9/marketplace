@@ -182,6 +182,18 @@ The collection fails on malformed/missing flags, wrong owner, bad code/URL,
 duplicate identities, truncated or oversized pages, changing totals, network
 failures, or more than 1000 pages. Redirects are disabled and errors are sanitized;
 earlier pages are not emitted as complete after any later-page failure.
+Each page request has at most three attempts (the initial request plus two
+retries, waiting 2 then 4 seconds). HTTP `408`, `429`, `500`, `502`, `503`, `504`,
+timeouts, connection interruptions, incomplete reads and temporary DNS failures
+are retried. An explicit unsuccessful guest-search envelope with an eight-digit
+`error_code` is also retried as a read-only request; this does not classify the
+undocumented code as transient or change the required success code `00000000`.
+Other HTTP errors, TLS failures, invalid JSON, missing/malformed error codes and
+invalid successful-page schemas are not retried. A retry reuses only the failed
+page request, not earlier successful pages. Exhaustion still invalidates the
+entire inventory. Diagnostics include platform, page, attempts and a strictly
+validated numeric error code or HTTP status, never raw response bodies or
+`error_msg`. These retry/diagnostic rules apply to both Huawei sites.
 Snapshots additionally require UUID codes with matching `entityId` and the
 configured seller metadata. Generation replaces only `productID.huaweiyun`,
 preserving international and other-platform mappings.

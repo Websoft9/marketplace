@@ -39,6 +39,7 @@ VERSION_NOISE_SUFFIXES = {
 VERSION_NOISE_PATTERNS = (
     re.compile(r"ce(?:\.\d+)?", re.IGNORECASE),
     re.compile(r"ls\d+", re.IGNORECASE),
+    re.compile(r"rc(?:\.\d+)?", re.IGNORECASE),
 )
 DATE_BUILD_VERSION = re.compile(r"(\d{4}-\d{2}-\d{2})\.\d+")
 
@@ -48,8 +49,8 @@ def strip_version_noise(value):
 
     The version source may use a Docker tag such as ``v0.64-lts``,
     ``4.4-management`` or ``9.0-cli-ls84``. The customer-facing release is the
-    numeric part; channel/build/stack suffixes are noise. Meaningful suffixes
-    such as ``rc.2``, ``jdk21`` or a date stay in place. A date release's
+    numeric part; channel/build/stack/pre-release suffixes are noise. Meaningful
+    suffixes such as ``jdk21`` or a date stay in place. A date release's
     trailing build number (for example ``2026-05-20.143``) is dropped.
     """
     version = str(value).strip()

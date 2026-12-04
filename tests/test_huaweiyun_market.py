@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import copy
+import http.client
 import io
 import json
+import socket
+import ssl
 import tempfile
 import unittest
 import urllib.error
@@ -49,7 +52,8 @@ class HuaweiStoreAdapterTests(unittest.TestCase):
             page(rows[:1], 2), page(rows[1:], 2),
         ]) as request:
             products = market.list_products()
-        self.assertEqual(request.call_args_list, [mock.call(0, 30), mock.call(1, 30)])
+        self.assertEqual(request.call_args_list, [mock.call(0, 30, "huaweiyun", progress=None),
+                                                 mock.call(1, 30, "huaweiyun", progress=None)])
         self.assertEqual(len(products), 1)
         p = products[0]
         self.assertEqual((p.code, p.entity_id, p.title, p.summary),
@@ -165,6 +169,83 @@ class HuaweiHttpTests(unittest.TestCase):
                     market._request_page(0, 30)
             self.assertNotIn("SECRET", str(caught.exception))
 
+    def test_guest_error_envelope_retries_same_request_and_logs_only_safe_code(self):
+        for platform in market.PLATFORMS:
+            with self.subTest(platform=platform):
+                opener = mock.Mock()
+                opener.open.side_effect = [
+                    io.BytesIO(b'{"error_code":"12345678","error_msg":"SECRET"}'),
+                    io.BytesIO(json.dumps(page([])).encode()),
+                ]
+                messages = []
+                with mock.patch("urllib.request.build_opener", return_value=opener), \
+                        mock.patch.object(market.time, "sleep") as sleep:
+                    result = market._request_page(10, 15, platform, progress=messages.append)
+                self.assertEqual(result, page([]))
+                self.assertEqual(opener.open.call_args_list[0], opener.open.call_args_list[1])
+                self.assertEqual(opener.open.call_args.kwargs, {"timeout": 15})
+                sleep.assert_called_once_with(2)
+                self.assertIn(f"{platform} public store page 2", messages[0])
+                self.assertIn("error_code=12345678", messages[0])
+                self.assertIn("retry 2/3", messages[0])
+                self.assertNotIn("SECRET", repr(messages))
+
+    def test_transient_http_and_network_failures_retry_with_bounded_backoff(self):
+        failures = [urllib.error.HTTPError("https://SECRET", status, "SECRET", {}, io.BytesIO(b"SECRET"))
+                    for status in sorted(market.RETRYABLE_STATUS)]
+        failures += [TimeoutError("SECRET"), ConnectionResetError("SECRET"),
+                     urllib.error.URLError(TimeoutError("SECRET")),
+                     http.client.IncompleteRead(b"SECRET"),
+                     socket.gaierror(socket.EAI_AGAIN, "SECRET")]
+        for failure in failures:
+            with self.subTest(failure=type(failure).__name__):
+                opener = mock.Mock()
+                opener.open.side_effect = [failure, TimeoutError("SECRET"),
+                                           io.BytesIO(json.dumps(page([])).encode())]
+                with mock.patch("urllib.request.build_opener", return_value=opener), \
+                        mock.patch.object(market.time, "sleep") as sleep:
+                    self.assertEqual(market._request_page(0, 30), page([]))
+                self.assertEqual(sleep.call_args_list, [mock.call(2), mock.call(4)])
+                self.assertEqual(opener.open.call_count, 3)
+
+    def test_permanent_http_tls_json_and_unknown_envelopes_do_not_retry(self):
+        failures = [urllib.error.HTTPError("https://SECRET", status, "SECRET", {}, io.BytesIO(b"SECRET"))
+                    for status in (301, 400, 401, 403, 404, 418)]
+        failures += [ssl.SSLError("SECRET"), urllib.error.URLError(ssl.SSLError("SECRET")),
+                     socket.gaierror(socket.EAI_NONAME, "SECRET"), b"SECRET", b"[]",
+                     b'{"error_code":12345678}', b'{"error_code":"SECRET"}',
+                     b'{"error_code":"12345678\\nSECRET"}',
+                     b'{"error_code":"123456789"}', b'{"total":0}']
+        for failure in failures:
+            with self.subTest(failure=type(failure).__name__):
+                opener = mock.Mock()
+                if isinstance(failure, Exception):
+                    opener.open.side_effect = failure
+                else:
+                    opener.open.return_value = io.BytesIO(failure)
+                with mock.patch("urllib.request.build_opener", return_value=opener), \
+                        mock.patch.object(market.time, "sleep") as sleep:
+                    with self.assertRaises(InventoryError) as caught:
+                        market._request_page(0, 30)
+                self.assertIn("attempts=1/3", str(caught.exception))
+                self.assertNotIn("SECRET", str(caught.exception))
+                self.assertEqual(opener.open.call_count, 1)
+                sleep.assert_not_called()
+
+    def test_later_page_retry_does_not_refetch_successful_pages(self):
+        opener = mock.Mock()
+        opener.open.side_effect = [
+            io.BytesIO(json.dumps(page([international_item()], 2)).encode()),
+            io.BytesIO(b'{"error_code":"12345678","error_msg":"SECRET"}'),
+            io.BytesIO(json.dumps(page([international_item(OTHER)], 2)).encode()),
+        ]
+        with mock.patch("urllib.request.build_opener", return_value=opener), \
+                mock.patch.object(market.time, "sleep"), mock.patch.object(market, "PAGE_SIZE", 1):
+            products = market.list_products(platform="huaweicloud")
+        self.assertEqual([p.code for p in products], [CODE, OTHER])
+        self.assertEqual([json.loads(call.args[0].data)["offset"]
+                          for call in opener.open.call_args_list], [0, 1, 1])
+
 
 class HuaweiCliTests(unittest.TestCase):
     def setUp(self):
@@ -227,6 +308,27 @@ class HuaweiCliTests(unittest.TestCase):
             self.assertNotEqual(result.exit_code, 0)
             self.assertFalse(json.loads(result.stdout)["written"])
             self.assertEqual(self.matrix.read_bytes(), before)
+
+    def test_exhausted_guest_error_retries_preserve_matrix_and_emit_safe_diagnostics(self):
+        before = self.matrix.read_bytes()
+        opener = mock.Mock()
+        opener.open.side_effect = lambda *a, **kw: io.BytesIO(
+            b'{"error_code":"12345678","error_msg":"SECRET"}'
+        )
+        with mock.patch("urllib.request.build_opener", return_value=opener), \
+                mock.patch.object(market.time, "sleep") as sleep:
+            result = self.generate()
+        self.assertNotEqual(result.exit_code, 0)
+        report = json.loads(result.stdout)
+        self.assertFalse(report["written"])
+        self.assertFalse(report["inventory"]["complete"])
+        self.assertEqual(report["products"], [])
+        self.assertIn("error_code=12345678", result.stdout)
+        self.assertIn("attempts=3/3", result.stdout)
+        self.assertNotIn("SECRET", result.output)
+        self.assertEqual(opener.open.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [mock.call(2), mock.call(4)])
+        self.assertEqual(self.matrix.read_bytes(), before)
 
     def test_wrong_owner_and_offering_id_snapshots_rejected_before_write(self):
         with mock.patch.object(market, "_request_page", return_value=page([item()])):
@@ -307,7 +409,7 @@ class HuaweiInternationalTests(unittest.TestCase):
         ]) as request:
             products = market.list_products(platform="huaweicloud")
         self.assertEqual([p.code for p in products], [CODE])
-        self.assertEqual(request.call_args_list, [mock.call(i, 30, "huaweicloud") for i in range(3)])
+        self.assertEqual(request.call_args_list, [mock.call(i, 30, "huaweicloud", progress=None) for i in range(3)])
 
     def test_international_pagination_errors_discard_all_partial_facts(self):
         for responses in ([page([international_item()], 2), page([international_item()], 2)],
@@ -321,7 +423,7 @@ class HuaweiInternationalTests(unittest.TestCase):
             self.assertEqual(result["products"], [])
 
     def test_concurrent_sites_use_separate_owner_sources_and_snapshot_platforms(self):
-        def respond(offset, timeout, platform="huaweiyun"):
+        def respond(offset, timeout, platform="huaweiyun", *, progress=None):
             return page([item() if platform == "huaweiyun" else international_item()])
         with mock.patch.object(market, "_request_page", side_effect=respond):
             report = store.query_products(["huaweiyun", "huaweicloud"])
