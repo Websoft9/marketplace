@@ -5,13 +5,17 @@ from __future__ import annotations
 import copy
 import html
 import json
+import re
+import urllib.parse
 
 from . import azure_draft as draft, azure_draft_plan as pricing, azure_draft_setup as setup
 from . import azure_draft_update as updates, azure_market as azure, offer_resolve
+from . import azure_leads
 from .offer import digest, read_json
 
 MODES = ("Product information", "Asset")
-OFFER_RESOURCES = {"product", "listing", "property", "price-and-availability-offer", "reseller", "listing-asset"}
+OFFER_RESOURCES = {"product", "listing", "property", "price-and-availability-offer", "reseller", "listing-asset",
+                   "commercial-marketplace-setup", "customer-leads"}
 PLAN_RESOURCES = {"plan", "plan-listing", "price-and-availability-plan", "virtual-machine-plan-technical-configuration"}
 
 
@@ -30,7 +34,8 @@ def publication_state(rows):
         raise ValueError("offer publication state is unknown")
     live = [row for row in rows if row.get("target", {}).get("targetType") == "live"]
     if live:
-        if any(row.get("status") != "completed" or row.get("result") != "succeeded" for row in live):
+        if (any(row.get("status") != "completed" or row.get("result") not in {"succeeded", "failed"} for row in live)
+                or not any(row.get("result") == "succeeded" for row in live)):
             raise ValueError("live submission state is not confirmed")
         return "published"
     if "preview" in targets:
@@ -66,6 +71,18 @@ def target(code, token, timeout=60):
                                {"$version": azure.API_VERSION}, "value", "@nextLink",
                                timeout=timeout, token=token, context="Check offer publication state")
     state = publication_state(submissions)
+    if state == "published" and any(row.get("result") == "failed" for row in submissions
+                                    if row.get("target", {}).get("targetType") == "live"):
+        # Historical successes alone cannot establish the current live state.
+        live_tree = azure._request_json(azure.API_BASE + "/resource-tree/" + tree["root"] + "?" +
+                                       urllib.parse.urlencode(
+                                           {"targetType": "live", "$version": azure.API_VERSION}),
+                                       timeout=timeout, token=token, context="Confirm current live publication")
+        current = setup.resource(live_tree, "submission", target={"targetType": "live"})
+        if (live_tree.get("root") != tree["root"] or live_tree.get("target") != {"targetType": "live"}
+                or current.get("product") != tree["root"] or current.get("status") != "completed"
+                or current.get("result") != "succeeded" or current.get("lifecycleState") != "generallyAvailable"):
+            raise ValueError("current live publication is not confirmed")
     return tree, state, external, seller
 
 
@@ -85,31 +102,45 @@ def resolve(item, identities, token, code=None, timeout=60):
     return sorted(set(matches))
 
 
-def reference_config(seller, token, timeout=60, need_markets=False):
+def template_config(need_markets=False):
+    """Read authored update configuration only; never copy another offer's values."""
+    template = read_json(draft.TEMPLATE)
+    location = "data/listing/templates/azure-ami-vmlab.json"
+    if template.get("vendorId") != "vmlab":
+        raise ValueError(f"{location}.vendorId must be vmlab")
+    _, vendor = draft.select_vendor(read_json(draft.DATA / "vendor.json"), template["vendorId"])
+    location = "data/listing/vendor.json vendors[id=vmlab].azureConfiguration"
+    config = vendor.get("azureConfiguration")
+    if not isinstance(config, dict):
+        raise ValueError(f"{location} requires shared offer configuration")
+    contacts = {}
+    for field in ("supportContact", "engineeringContact"):
+        value = copy.deepcopy(config.get(field))
+        try:
+            setup.validate_contact(value)
+        except ValueError as error:
+            raise ValueError(f"{location}.{field}: {error}") from None
+        contacts[field] = value
     csp, url = pricing.contact_from_metadata()
-    prefix = azure.supplier(draft.PLATFORM)[0] + "."
-    trees = []
-    for external in setup.REFERENCES:
-        if prefix + external not in seller:
-            raise ValueError("required VMLab configuration reference is missing")
-        trees.append(setup.get_tree(seller[prefix + external]["id"], token, timeout))
-    contacts, audience = setup.reference_details(trees)
-    # Markets are not authored in the template. For a draft with no plans,
-    # require unanimous public reference markets rather than inventing a list.
-    markets = []
-    if not need_markets:
-        return {**contacts, "cloudSolutionProviderContact": csp,
-                "cloudSolutionProviderMarketingMaterials": url}, audience, None
-    for tree in trees:
-        prices = [row for row in tree["resources"] if updates.kind(row) == "price-and-availability-plan"
-                  and row.get("audience") == "public" and row.get("markets")]
-        if not prices or any(row["markets"] != prices[0]["markets"] for row in prices):
-            raise ValueError("reference plan markets are missing or differ; explicit market review required")
-        markets.append(prices[0]["markets"])
-    if any(value != markets[0] for value in markets):
-        raise ValueError("reference plan markets differ; explicit market review required")
-    return {**contacts, "cloudSolutionProviderContact": csp,
-            "cloudSolutionProviderMarketingMaterials": url}, audience, markets[0]
+    contacts.update({"cloudSolutionProviderContact": csp, "cloudSolutionProviderMarketingMaterials": url})
+    audiences = config.get("previewAudiences")
+    if (not isinstance(audiences, list) or len(audiences) != 1
+            or not isinstance(audiences[0], dict)
+            or set(audiences[0]) != {"type", "id", "label"}
+            or audiences[0].get("type") != "subscription"
+            or not draft.JOB_ID.fullmatch(str(audiences[0].get("id", "")))
+            or not isinstance(audiences[0].get("label"), str) or not audiences[0]["label"].strip()):
+        raise ValueError(f"{location}.previewAudiences requires exactly one labelled subscription")
+    markets = None
+    if need_markets:
+        settings = template.get("planConfiguration")
+        markets = settings.get("markets") if isinstance(settings, dict) else None
+        if (not isinstance(markets, list) or not markets
+                or any(not isinstance(value, str) or not re.fullmatch(r"[a-z]{2}", value) for value in markets)
+                or len(markets) != len(set(markets)) or "cn" in markets):
+            raise ValueError("data/listing/templates/azure-ami-vmlab.json.planConfiguration.markets "
+                             "requires reviewed unique market codes excluding cn")
+    return contacts, copy.deepcopy(audiences[0]), copy.deepcopy(markets)
 
 
 def edit(tree, resource_type, **filters):
@@ -136,7 +167,7 @@ def logos(tree, url):
     return rows
 
 
-def build(tree, state, external, item, values, mode, contacts=None, audience=None, markets=None):
+def build(tree, state, external, item, values, mode, contacts=None, audience=None, markets=None, leads_connection=None):
     if mode not in MODES or state not in {"draft", "published"}:
         raise ValueError("unsupported update mode or publication state")
     template = read_json(draft.TEMPLATE)
@@ -158,14 +189,17 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     product.pop("lifecycleState", None)
     product["alias"] = authored["resources"][0]["alias"]
     prop = edit(tree, "property", kind="azureVM")
-    prop.update({"termsConditions": template["draftSetup"]["termsConditions"],
-                 "termsOfUseUrl": "", "termsOfUse": "", "standardContractAmendment": "",
-                 "customAmendments": [], "categories": template["draftSetup"]["categories"]})
+    prop.update(setup.legal_configuration(template))
     availability = edit(tree, "price-and-availability-offer")
     availability["previewAudiences"] = [copy.deepcopy(audience)]
     reseller = edit(tree, "reseller")
     reseller.update(template["resellConfiguration"])
-    rows = [listing, product, prop, availability, reseller]
+    commercial = edit(tree, "commercial-marketplace-setup")
+    commercial.pop("callToAction", None)
+    commercial.pop("accessUrl", None)
+    commercial.update(setup.commercial_configuration(template))
+    leads = azure_leads.resource(tree, leads_connection)
+    rows = [listing, product, prop, availability, reseller, commercial, leads]
     if state == "draft":
         existing = sorted((row for row in tree["resources"] if updates.kind(row) == "plan"),
                           key=lambda row: (row["identity"]["externalId"] != "standard", row["identity"]["externalId"]))
@@ -242,7 +276,9 @@ PUBLIC_FIELDS = {
     "product": {"alias"},
     "listing": set(draft.LISTING_FIELDS) | {"generalLinks", "privacyPolicyLink", "globalSupportWebsite"},
     "plan": {"alias", "azureRegions"}, "plan-listing": set(draft.PLAN_FIELDS),
-    "property": {"termsConditions", "termsOfUseUrl", "termsOfUse", "standardContractAmendment", "categories"},
+    "property": {"termsConditions", "categories"},
+    "commercial-marketplace-setup": {"sellThroughMicrosoft", "requestPrivateOfferEnabled"},
+    "customer-leads": {"leadDestination"},
     "price-and-availability-plan": {"pricing", "trial", "softwareReservation", "markets", "visibility", "audience"},
     "virtual-machine-plan-technical-configuration": {"operatingSystem", "recommendedVmSizes", "openPorts", "vmProperties", "skus"},
     "reseller": {"resellerChannelState"}, "listing-asset": {"type", "url", "fileName", "friendlyName"},
@@ -264,29 +300,36 @@ def changes(payload, tree):
                 fields[key] = {"before": before, "after": value}
             else:
                 fields[key] = {"beforeHash": digest(old.get(key)), "afterHash": digest(value), "private": True}
+        if kind == "customer-leads":
+            for key, value in old.items():
+                if key.endswith("LeadConfiguration") and key not in row:
+                    fields[key] = {"beforeHash": digest(value), "afterHash": digest(None), "private": True, "removed": True}
         result.append({"resource": kind, "id": row.get("id", row.get("resourceName", "new")), "fields": fields})
     return result
 
 
 def source_hash(item, values, mode, identities):
     return digest({"item": item, "versions": values, "mode": mode, "identities": identities,
-                   "template": read_json(draft.TEMPLATE), "vendor": read_json(draft.DATA / "vendor.json"),
-                   "specialCases": read_json(draft.SPECIAL_CASES)})
+                    "template": read_json(draft.TEMPLATE), "vendor": read_json(draft.DATA / "vendor.json"),
+                    "specialCases": read_json(draft.SPECIAL_CASES), "catalogFallbacks": read_json(draft.CATALOG_FALLBACKS)})
 
 
 def prepare(item, values, identities, mode, token, code=None, timeout=60):
     targets = []
     payloads = []
     schemas = {}
+    leads_connection = None
+    lead_metadata = None
     for external in resolve(item, identities, token, code, timeout):
-        tree, state, external, seller = target(external, token, timeout)
+        tree, state, external, _ = target(external, token, timeout)
         if not code and state != "published":
             raise ValueError("draft offers require an explicit offer id")
-        config, audience, markets = reference_config(
-            seller, token, timeout,
+        config, audience, markets = template_config(
             need_markets=(state == "draft" and bool(updates.explicit_versions(values))
-                          and not any(updates.kind(row) == "plan" for row in tree["resources"])))
-        payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets)
+                           and not any(updates.kind(row) == "plan" for row in tree["resources"])))
+        if leads_connection is None:
+            leads_connection, lead_metadata = azure_leads.connection(timeout)
+        payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection)
         # Closed deterministic rendering plus current schemas; no lifecycle,
         # submission, audience sync, VM image upload or published plan writes.
         validate_scope(payload["resources"], state)
@@ -295,7 +338,7 @@ def prepare(item, values, identities, mode, token, code=None, timeout=60):
         targets.append({"offerId": external, "productId": tree["root"], "publicationState": state,
                         "snapshotHash": updates.snapshot(tree), "payloadHash": digest(payload),
                         "changes": changes(payload, tree), "recommendedPlans": recommended if state == "published" else [],
-                        **logo_metadata})
+                         **logo_metadata, "customerLeads": lead_metadata})
         payloads.append(payload)
     plan = {"schemaVersion": 1, "platform": draft.PLATFORM, "app": item["id"], "updateType": mode,
             "sourceHash": source_hash(item, values, mode, identities), "explicitCode": code,
@@ -311,7 +354,96 @@ def validate_plan(plan, approved_hash, item, values, identities, mode):
             or plan.get("planHash") != digest(unhashed) or plan["planHash"] != approved_hash
             or plan.get("sourceHash") != source_hash(item, values, mode, identities)):
         raise ValueError("reviewed plan identity, approval hash or source snapshot differs; "
-                         "re-run plan and review the new plan hash")
+                          "re-run plan and review the new plan hash")
+
+
+def verification_expectations(payload, tree):
+    """Hash edited and preserved configuration; handle new logos and plan refs."""
+    changed = {row["id"] for row in payload["resources"] if "id" in row}
+    rows = [row for row in tree["resources"] if row.get("id") not in changed
+            and updates.kind(row) not in {"submission", "price-and-availability-update-private-audiences"}]
+    rows += payload["resources"]
+    refs = {row.get("resourceName"): row["identity"]["externalId"] for row in payload["resources"]
+            if updates.kind(row) == "plan"}
+    expectations = []
+    for row in rows:
+        kind = updates.kind(row)
+        selector = {"resource": kind}
+        if row.get("id"):
+            selector["id"] = row["id"]
+        elif kind == "listing-asset":
+            selector.update({"listing": row["listing"], "type": row["type"]})
+        elif kind == "plan":
+            selector["identity"] = row["identity"]
+        elif isinstance(row.get("plan"), dict):
+            selector["planExternalId"] = refs[row["plan"]["resourceName"]]
+        else:
+            selector.update({key: row[key] for key in ("kind", "languageId") if key in row})
+        fields = {key: digest(value) for key, value in updates.comparable(row).items()
+                  if key not in {"$schema", "id", "resourceName", "product", "plan"}
+                  and not (kind == "customer-leads" and key == "tableLeadConfiguration")
+                  and not (kind == "listing-asset" and key in {"url", "friendlyName"})}
+        expectation = {"selector": selector, "fieldHashes": fields,
+                       "verifyLogo": kind == "listing-asset" and row in payload["resources"]}
+        if kind == "customer-leads" and "tableLeadConfiguration" in row:
+            expectation["leadConnectionHash"] = digest(row["tableLeadConfiguration"].get("storageAccountConnectionString"))
+        if row not in payload["resources"]:
+            expectation["preservedHash"] = digest(updates.comparable(row))
+        expectations.append(expectation)
+    return expectations
+
+
+def verify_record(record, token, timeout=60):
+    """One bounded status/read-back check; terminal failure is not publication."""
+    external = offer_id(record.get("offerId", ""))
+    if not azure._PRODUCT_ID.fullmatch(str(record.get("productId", ""))):
+        raise ValueError("invalid update receipt product identity")
+    if not record.get("jobId"):
+        raise ValueError("prior submission outcome unknown; reconcile its job ID in Partner Center before another write")
+    status = pricing.read_status(record["jobId"], token, timeout)
+    result = {**record, **status, "resourceFieldsVerified": False,
+              "jobValidationPassed": status.get("jobStatus") == "completed" and status.get("jobResult") == "succeeded"}
+    if status.get("jobStatus") != "completed" or status.get("jobResult") not in {"succeeded", "failed"}:
+        return result
+    tree = setup.get_tree(record["productId"], token, timeout)
+    if setup.resource(tree, "product").get("identity") != {"externalId": external}:
+        raise ValueError("update read-back product identity differs")
+    mismatches = []
+    masked_secrets = []
+    for expectation in record.get("verificationExpectations", []):
+        selector = dict(expectation["selector"])
+        kind = selector.pop("resource")
+        if "planExternalId" in selector:
+            plan = setup.resource(tree, "plan", identity={"externalId": selector.pop("planExternalId")})
+            selector["plan"] = plan["id"]
+        try:
+            row = setup.resource(tree, kind, **selector)
+            compared = updates.comparable(row)
+            if expectation.get("preservedHash") and digest(compared) != expectation["preservedHash"]:
+                mismatches.append(kind + ".preserved-resource")
+            for key, expected in expectation["fieldHashes"].items():
+                value = compared.get(key, [] if key == "customAmendments" else "" if key in {
+                    "termsOfUse", "termsOfUseUrl", "standardContractAmendment"} else None)
+                if digest(value) != expected:
+                    mismatches.append(f"{kind}.{key}")
+            if expectation.get("leadConnectionHash"):
+                configuration = compared.get("tableLeadConfiguration")
+                connection = configuration.get("storageAccountConnectionString") if isinstance(configuration, dict) else None
+                if any(key.endswith("LeadConfiguration") and key != "tableLeadConfiguration" for key in compared):
+                    mismatches.append("customer-leads.other-destination-configuration")
+                if connection == azure_leads.MASK:
+                    masked_secrets.append("customer-leads.tableLeadConfiguration.storageAccountConnectionString")
+                elif digest(connection) != expectation["leadConnectionHash"]:
+                    mismatches.append("customer-leads.connection")
+            if expectation.get("verifyLogo") and record.get("logoSourceSha256"):
+                setup.verify_uploaded_logo(row, record["logoSourceSha256"], timeout)
+        except ValueError:
+            mismatches.append(kind + ".resource-or-logo")
+    result.update({"resourceFieldsVerified": bool(record.get("verificationExpectations")) and not mismatches and not masked_secrets,
+                   "nonSecretFieldsVerified": bool(record.get("verificationExpectations")) and not mismatches,
+                   "maskedSecretFields": masked_secrets,
+                   "fieldMismatches": sorted(set(mismatches)), "targetType": "draft", "publicationRequested": False})
+    return result
 
 
 def markdown(plan):
@@ -322,11 +454,15 @@ def markdown(plan):
         lines += [f"### {target_row['offerId']} ({target_row['publicationState']})", ""]
         if target_row["publicationState"] == "draft":
             lines += ["Full template refresh, including all existing plan overviews; old draft versions do not pin copy.",
-                      "Contacts, CSP, preview audience, pricing, technical settings and logos are refreshed. Existing VM images are preserved.", ""]
+                      "Contacts, CSP, preview audience, commercial setup, pricing, technical settings and logos are refreshed. Existing VM images are preserved.", ""]
         else:
-            lines += ["Full offer template refresh in both update modes: alias, English listing, contacts, CSP, terms, categories, preview audience, reseller and logos.",
+            lines += ["Full offer template refresh in both update modes: alias, English listing, contacts, CSP, terms, categories, preview audience, commercial setup, customer leads, reseller and logos.",
                       "Preview audiences are replaced with the single reviewed VMLab subscription; contract amendments are cleared.",
                       "No plan will be created or updated (including pricing and technical configuration).", ""]
+        if target_row.get("customerLeads"):
+            info = target_row["customerLeads"]
+            lines += [f"Customer leads: Azure Table, account `{info['storageAccountName']}`, runtime `{info.get('storageKeyName', 'key1')}`. "
+                      "Connection string/key are never included in artifacts; hashes bind approval.", ""]
         for change in target_row["changes"]:
             lines += [f"#### {change['resource']} — {change['id']}", ""]
             for field, diff in change["fields"].items():

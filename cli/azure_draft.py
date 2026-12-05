@@ -18,6 +18,7 @@ from .offer import (DATA, SPECIAL_CASES, branding_values, edition_values,
                     select_vendor, version_values)
 
 TEMPLATE = DATA / "templates" / "azure-ami-vmlab.json"
+CATALOG_FALLBACKS = DATA / "azure-catalog-fallbacks.json"
 SCHEMA_BASE = "https://schema.mp.microsoft.com/schema/"
 OFFER_ID = re.compile(r"[a-z0-9]{8}")
 JOB_ID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
@@ -111,16 +112,33 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
                      template_path: Path = TEMPLATE, version_options: list[str] | None = None,
                      websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES) -> tuple[dict, dict]:
     """Shared application context for offer copy and individual plan copy."""
-    for field in ("id", "trademark", "summary", "overview"):
+    fallbacks = read_json(CATALOG_FALLBACKS)
+    if fallbacks.get("schemaVersion") != 1 or not isinstance(fallbacks.get("apps"), dict):
+        raise ValueError("unsupported Azure catalog fallback document")
+    fallback = fallbacks["apps"].get(item.get("id"), {})
+    if fallback:
+        if (set(fallback) - {"overview", "sources", "reviewedAt"}
+                or not isinstance(fallback.get("overview"), str) or not fallback["overview"].strip()
+                or not isinstance(fallback.get("sources"), list) or not fallback["sources"]):
+            raise ValueError("Azure catalog fallback requires reviewed overview and sources")
+        for source in fallback["sources"]:
+            validate_url(source)
+        item = dict(item)
+        if item.get("overview") is None or item.get("overview") == "":
+            item["overview"] = fallback["overview"]
+    template = read_json(template_path)
+    required = ("id", "trademark", "overview")
+    if "{catalog.summary" in json.dumps(template):
+        required += ("summary",)
+    for field in required:
         if not isinstance(item.get(field), str) or not item[field].strip():
             raise ValueError(f"catalog.{field} must be non-empty text")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", item["id"]):
         raise ValueError("invalid application id")
     _, vendor = select_vendor(read_json(vendor_path), "vmlab")
-    template = read_json(template_path)
     if (template.get("schemaVersion") != 1 or template.get("templateId") != "azure-ami-copy-v1"
             or template.get("platform") != "azure"
-            or template.get("namespaces") != ["catalog", "branding", "versions", "vendor", "editions", "os"]
+            or template.get("namespaces") != ["catalog", "branding", "versions", "vendor", "editions", "os", "planConfiguration"]
             or template.get("vendorId") != "vmlab"):
         raise ValueError("unsupported Azure copy template")
     catalog = dict(item)
@@ -140,6 +158,8 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
         catalog["relatedApps"] = [value["trademark"] for value in related]
     for field in ("usecases", "relatedApps"):
         catalog.setdefault(field, [])
+        if catalog[field] is None:
+            catalog[field] = []
         if not isinstance(catalog[field], list) or any(not isinstance(value, str) for value in catalog[field]):
             raise ValueError(f"catalog.{field} must be a text array")
     special_cases = load_special_cases(special_cases_path)
@@ -154,7 +174,7 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
     versions["websoft9Spaced"] = f" {platform_version}" if platform_version else ""
     roots = {"catalog": catalog, "vendor": vendor, "versions": versions,
              "branding": branding_values(catalog, special_cases), "editions": edition_values(catalog, special_cases),
-             "os": os_values(template)}
+              "os": os_values(template), "planConfiguration": template["planConfiguration"]}
     return template, roots
 
 
@@ -233,7 +253,7 @@ def validate_plan_listing(listing):
             raise ValueError(f"plan.{field} must be non-empty text")
         if spec["max"] and len(value) > spec["max"]:
             raise ValueError(f"plan.{field} exceeds {spec['max']} characters")
-        if re.search(r"\{(?:catalog|branding|versions|editions|vendor|os)\.", value):
+        if re.search(r"\{(?:catalog|branding|versions|editions|vendor|os|planConfiguration)\.", value):
             raise ValueError(f"plan.{field} contains unrendered placeholders")
 
 
@@ -308,6 +328,8 @@ def preflight(token, offer_id, timeout=60):
 
 def post_configure(payload, token, timeout=60):
     validate_payload(payload)
+    from .azure_draft_setup import validate_current_schemas
+    validate_current_schemas(payload, timeout)
     return _post_validated(payload, token, timeout)
 
 

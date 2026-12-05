@@ -27,6 +27,10 @@
       "id": "vmlab",
       "name": "VMLAB INC.",
       "azureConfiguration": {
+        "customerLeads": {"leadDestination": "table", "storageAccount": {"name": "vmlabdata", "keyName": "key1", "endpointSuffix": "core.windows.net"}},
+        "supportContact": {"name": "VMLab", "email": "help@vmlab.top", "phone": "8673189572759"},
+        "engineeringContact": {"name": "VMLab", "email": "help@vmlab.top", "phone": "8673189572759"},
+        "previewAudiences": [{"type": "subscription", "id": "bd25f40c-50a5-47f3-9d26-1935a06895fe", "label": "VMLab"}],
         "cloudSolutionProviderContact": {"name": "Websoft9 Partner", "email": "partner@websoft9.com", "phone": "8613922410386"},
         "cloudSolutionProviderMarketingMaterials": "https://www.websoft9.com/en-US/partner"
       },

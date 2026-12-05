@@ -49,8 +49,9 @@ permissions:
   id-token: write
 
 concurrency:
-  group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.appid }}
+  group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.cloud == 'azure-vmlab' && 'publisher' || inputs.appid }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   plan:
@@ -284,6 +285,9 @@ jobs:
     if: github.repository == 'Websoft9/marketplace' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write # Durable Azure state on a dedicated branch; main stays protected.
+      id-token: write
     environment:
       name: ${{ inputs.cloud }}-marketplace-production
     env:
@@ -379,6 +383,8 @@ jobs:
           AZURE_VMLAB_TENANT_ID: ${{ vars.AZURE_VMLAB_TENANT_ID || secrets.AZURE_VMLAB_TENANT_ID }}
           AZURE_VMLAB_CLIENT_ID: ${{ vars.AZURE_VMLAB_CLIENT_ID || secrets.AZURE_VMLAB_CLIENT_ID }}
           AZURE_VMLAB_CLIENT_SECRET: ${{ secrets.AZURE_VMLAB_CLIENT_SECRET }}
+          GITHUB_TOKEN: ${{ github.token }}
+          AZURE_VMLAB_STATE_BRANCH: ${{ vars.AZURE_VMLAB_STATE_BRANCH || 'marketplace-azure-state' }}
         run: |
           if [[ "$GITHUB_RUN_ATTEMPT" != "1" ]]; then
             echo "::error::Do not rerun an Azure apply job: the prior configure outcome may be unknown. Inspect its receipt and Partner Center, then start a new workflow to create a fresh reviewed plan."
@@ -396,7 +402,12 @@ jobs:
             --update-type "$UPDATE_TYPE" \
             --plan /tmp/opencode/offer-run/plan.json \
             --approve-plan-hash "$plan_hash" \
+            --github-state \
             --output /tmp/opencode/offer-run/azure-apply.json || status=$?
+          if [[ -s /tmp/opencode/offer-run/azure-apply.json && "$status" == "0" ]]; then
+            mk offer azure-update status \
+              --receipt /tmp/opencode/offer-run/azure-apply.json --github-state || status=$?
+          fi
           if [[ -s /tmp/opencode/offer-run/azure-apply.json ]]; then
             echo '### Azure configure submission receipt (not publication)' >> "$GITHUB_STEP_SUMMARY"
             echo '```json' >> "$GITHUB_STEP_SUMMARY"

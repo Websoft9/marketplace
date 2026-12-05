@@ -11,8 +11,12 @@ import urllib.parse
 from . import azure_draft as draft, azure_draft_setup as setup, azure_market as azure
 from .offer import digest, read_json
 
-RECOMMENDED_VM_SIZES = ["d2alds-standard-v7", "d2ads-standard-v7", "d4alds-standard-v7",
-                        "d4ads-standard-v7", "e2ads-standard-v7"]
+def plan_settings():
+    return read_json(draft.TEMPLATE)["planConfiguration"]
+
+
+# Compatibility export; all authoring/validation reads the template afresh.
+RECOMMENDED_VM_SIZES = plan_settings()["recommendedVmSizes"]
 
 
 def contact_from_metadata():
@@ -45,19 +49,19 @@ def prepare(offer_id, token, timeout=60):
     target = get_target(offer_id, token, timeout)
     product = setup.resource(target, "product")
     contact, url = contact_from_metadata()
-    settings = read_json(draft.TEMPLATE)["planConfiguration"]
+    settings = plan_settings()
     payload = build(target, contact, url, settings)
     metadata = {"platform": draft.PLATFORM, "offerId": offer_id, "productId": product["id"],
                 "planId": "standard", "payloadHash": digest(payload), "cspContactIncluded": True,
-                "usdPerVcpuHour": 0.027, "trialMonths": 1,
-                "reservationSavings": {"1year": 10, "3years": 40},
+                 "pricing": settings["pricing"], "trial": settings["trial"],
+                 "softwareReservation": settings["softwareReservation"],
                 "priceChangeDirectionApplicable": False, "imageCapabilitiesVerified": False,
                 "vmImageVersionsIncluded": 0, "securityType": "trusted",
                 "recommendedVmSizes": settings["recommendedVmSizes"]}
     return payload, metadata
 
 
-def get_target(offer_id, token, timeout=60, expected_trademark="Activepieces"):
+def get_target(offer_id, token, timeout=60, expected_trademark=None):
     if not draft.OFFER_ID.fullmatch(offer_id):
         raise ValueError("invalid offer id")
     seller = azure._seller_products(token, timeout, None, draft.PLATFORM)
@@ -73,7 +77,7 @@ def get_target(offer_id, token, timeout=60, expected_trademark="Activepieces"):
     return target
 
 
-def refresh_target(offer_id, product_id, token, timeout=60, expected_trademark="Activepieces"):
+def refresh_target(offer_id, product_id, token, timeout=60, expected_trademark=None):
     """Recheck a resolved draft and publication state without rediscovering the seller."""
     if not draft.OFFER_ID.fullmatch(offer_id) or not azure._PRODUCT_ID.fullmatch(product_id):
         raise ValueError("invalid resolved draft identity")
@@ -81,7 +85,8 @@ def refresh_target(offer_id, product_id, token, timeout=60, expected_trademark="
     product = setup.resource(target, "product")
     if (product.get("id") != product_id or product.get("identity") != {"externalId": offer_id}
             or product.get("type") != "azureVirtualMachine"
-            or not re.match(re.escape(expected_trademark) + r"(?:\s|$)", product.get("alias", ""), re.IGNORECASE)):
+            or (expected_trademark is not None and not re.match(
+                re.escape(expected_trademark) + r"(?:\s|$)", product.get("alias", ""), re.IGNORECASE))):
         raise ValueError("target is not the requested application's VM draft")
     submissions = azure._pages(azure.API_BASE + "/submission/" + product["id"].split("/", 1)[1],
                                {"$version": azure.API_VERSION}, "value", "@nextLink",
@@ -102,13 +107,14 @@ def build_refinement(tree):
     reseller = setup.resource(tree, "reseller")
     rows = [copy.deepcopy({k: v for k, v in row.items() if k not in {"validations", "resourceName"}})
             for row in (technical, reseller)]
+    settings = plan_settings()
     if technical.get("vmImageVersions") or technical.get("skus") != [
-            {"imageType": "x64Gen2", "skuId": "standard", "securityType": ["trusted"]}]:
+            {"imageType": settings["imageType"], "skuId": "standard", "securityType": settings["securityType"]}]:
         raise ValueError("refinement requires the existing image-free Trusted Launch Gen2 SKU")
     rows[0]["$schema"] = draft.schema("virtual-machine-plan-technical-configuration")
-    rows[0]["recommendedVmSizes"] = list(RECOMMENDED_VM_SIZES)
+    rows[0]["recommendedVmSizes"] = copy.deepcopy(settings["recommendedVmSizes"])
     rows[1]["$schema"] = draft.schema("reseller")
-    rows[1].update({"resellerChannelState": "all", "audiences": []})
+    rows[1].update(copy.deepcopy(read_json(draft.TEMPLATE)["resellConfiguration"]))
     payload = {"$schema": draft.schema("configure"), "resources": rows}
     validate_refinement(payload, tree)
     return payload
@@ -121,17 +127,18 @@ def validate_refinement(payload, tree):
     plan = setup.resource(tree, "plan", identity={"externalId": "standard"})
     for row, kind, changes in (
         (technical, "virtual-machine-plan-technical-configuration",
-         {"recommendedVmSizes": RECOMMENDED_VM_SIZES}),
+          {"recommendedVmSizes": plan_settings()["recommendedVmSizes"]}),
         (reseller, "reseller",
-         {"resellerChannelState": "all", "audiences": []}),
+          read_json(draft.TEMPLATE)["resellConfiguration"]),
     ):
         original = setup.resource(tree, kind)
         expected = {k: copy.deepcopy(v) for k, v in original.items() if k not in {"validations", "resourceName"}}
         expected.update({"$schema": draft.schema(kind), **changes})
         if row != expected or row.get("product") != tree["root"]:
             raise ValueError("refinement contains an unauthorized field change")
+    settings = plan_settings()
     if technical.get("plan") != plan["id"] or technical.get("vmImageVersions") or technical.get("skus") != [
-            {"imageType": "x64Gen2", "skuId": "standard", "securityType": ["trusted"]}]:
+            {"imageType": settings["imageType"], "skuId": "standard", "securityType": settings["securityType"]}]:
         raise ValueError("invalid refinement image/security scope")
 
 
@@ -158,23 +165,27 @@ def build(tree, csp_contact, csp_url, settings):
         row["$schema"] = draft.schema(kind)
     rows[0].update({"cloudSolutionProviderContact": copy.deepcopy(csp_contact),
                     "cloudSolutionProviderMarketingMaterials": csp_url})
+    core = settings["pricing"].get("corePricing", {})
+    if core.get("priceInputOption") != "perCore":
+        raise ValueError("template pricing copy currently requires perCore pricing")
     rows[0]["description"] = rows[0]["description"].replace(
         "This draft does not set a software price or include an upstream commercial subscription.",
-        "Software is billed at USD 0.027 per vCPU per hour after a one-month software trial. "
-        "Optional software reservations provide 10% savings for one year and 40% for three years. "
+        f"Software is billed at USD {core['pricePerCore']} per vCPU per hour. "
+        f"Software trial: {settings['trial']['value']} {settings['trial']['type']}. "
         "An upstream commercial subscription is not included.")
     rows[1].update({k: copy.deepcopy(settings[k]) for k in ("pricing", "trial", "softwareReservation")})
     rows[2].update({k: copy.deepcopy(settings[k]) for k in ("operatingSystem", "recommendedVmSizes", "openPorts", "vmProperties")})
     rows[2]["skus"] = [{"imageType": settings["imageType"], "skuId": "standard", "securityType": settings["securityType"]}]
     rows[3]["description"] = rows[3]["description"].replace(
         "Operating system, image version and software pricing must be configured separately.",
-        "An Ubuntu x64 Gen2 image version must be supplied before this plan can be deployed.")
+        "A compatible image version must be supplied before this plan can be deployed.")
     payload = {"$schema": draft.schema("configure"), "resources": rows}
-    validate(payload, product_id, plan["id"])
+    validate(payload, product_id, plan["id"], settings=settings)
     return payload
 
 
-def validate(payload, product_id, plan_id):
+def validate(payload, product_id, plan_id, settings=None):
+    settings = plan_settings() if settings is None else settings
     if (not azure._PRODUCT_ID.fullmatch(product_id) or not plan_id.startswith("plan/" + product_id.split("/", 1)[1] + "/")
             or set(payload) != {"$schema", "resources"} or payload["$schema"] != draft.schema("configure")
             or len(payload["resources"]) != 4):
@@ -201,24 +212,18 @@ def validate(payload, product_id, plan_id):
     setup.validate_contact(listing["cloudSolutionProviderContact"])
     draft.validate_url(listing["cloudSolutionProviderMarketingMaterials"])
     if (pricing["plan"] != plan_id or pricing["audience"] != "public" or pricing["privateAudiences"]
-            or pricing["pricing"] != {"licenseModel": "payAsYouGo", "corePricing": {"priceInputOption": "perCore", "pricePerCore": 0.027}}
-            or pricing["trial"] != {"type": "month", "value": 1}
-            or pricing["softwareReservation"] != [{"type": "year", "term": 1, "percentageSave": 10},
-                                                   {"type": "year", "term": 3, "percentageSave": 40}]):
+            or any(pricing[key] != settings[key] for key in ("pricing", "trial", "softwareReservation"))):
         raise ValueError("pricing does not match the requested rate, trial or reservations")
     if "cn" in pricing["markets"]:
         raise ValueError("China does not support paid VM plans; market review required")
-    if (technical["plan"] != plan_id or technical["operatingSystem"] != {"family": "linux", "type": "ubuntu"}
-            or technical["vmImageVersions"] or technical["skus"] != [{"imageType": "x64Gen2", "skuId": "standard", "securityType": ["trusted"]}]
-            or technical["recommendedVmSizes"] != RECOMMENDED_VM_SIZES):
+    if (technical["plan"] != plan_id or technical["operatingSystem"] != settings["operatingSystem"]
+            or technical["vmImageVersions"] or technical["skus"] != [{"imageType": settings["imageType"], "skuId": "standard", "securityType": settings["securityType"]}]
+            or technical["recommendedVmSizes"] != settings["recommendedVmSizes"]):
         raise ValueError("technical settings differ from requested Ubuntu Gen2 Trusted Launch configuration")
-    expected_flags = {k: k not in {"networkVirtualAppliance", "supportsHibernation", "requiresCustomArmTemplate"} for k in (
-        "supportsExtensions", "supportsBackup", "supportsAcceleratedNetworking", "networkVirtualAppliance", "supportsNVMe",
-        "supportsCloudInit", "supportsAadLogin", "supportsHibernation", "supportsRemoteConnection", "requiresCustomArmTemplate")}
+    expected_flags = settings["vmProperties"]
     if technical["vmProperties"] != expected_flags:
         raise ValueError("VM capabilities must keep NVA, hibernation and custom ARM disabled")
-    expected_ports = [{"label": label, "portRange": port, "protocol": "both"} for label, port in (
-        ("HTTP", "80"), ("HTTP", "443"), ("Websoft9 Console", "9000"), ("Applications", "9001-9010"))]
+    expected_ports = settings["openPorts"]
     if technical["openPorts"] != expected_ports:
         raise ValueError("open ports differ from the requested configuration")
 

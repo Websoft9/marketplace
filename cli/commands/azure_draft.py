@@ -4,6 +4,7 @@ import json
 import uuid
 import fcntl
 import re
+from functools import wraps
 from pathlib import Path
 
 import click
@@ -11,6 +12,50 @@ import click
 from .. import azure_draft, azure_draft_setup, azure_draft_plan, azure_draft_update, azure_market, catalog_data, catalog_file
 from ..marketplace import CATALOG_URL, VERSIONS_URL
 from ..offer import ROOT, digest
+
+
+def guarded_submission(function):
+    """Share the offer lock/history across legacy creation and configuration stages."""
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        if not kwargs.get("submit"):
+            return function(*args, **kwargs)
+        external = kwargs["offer_id"]
+        if not azure_draft.OFFER_ID.fullmatch(external):
+            raise click.ClickException("invalid offer id")
+        directory = ROOT / "data/.work/azure-vmlab"
+        directory.mkdir(parents=True, exist_ok=True)
+        with (directory / f"{external}-update.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise click.ClickException("another offer write is in progress") from None
+            try:
+                own_stage = {"create_command": "receipt", "complete_command": "setup-receipt",
+                             "configure_plan_command": "plan-receipt", "refine_plan_command": "refinement-receipt"}[function.__name__]
+                if (directory / f"{external}-{own_stage}.json").exists():
+                    raise ValueError("receipt already exists; inspect status; never replay this stage")
+                paths = list(directory.glob(f"{external}-action-*.json"))
+                paths += list(directory.glob(f"{external}-update-*.json"))
+                paths += [directory / f"{external}-{stage}.json" for stage in
+                          ("receipt", "setup-receipt", "plan-receipt", "refinement-receipt")]
+                token = None
+                for path in paths:
+                    if not path.exists():
+                        continue
+                    record = json.loads(path.read_text())
+                    if record.get("requestState") == "not-submitted":
+                        continue
+                    if not record.get("jobId"):
+                        raise ValueError("prior offer write outcome unknown; inspect its receipt before another write")
+                    token = token or azure_market._access_token(60, "azure-vmlab")
+                    state = azure_draft_plan.read_status(record["jobId"], token)
+                    if state.get("jobStatus") != "completed" or state.get("jobResult") not in {"succeeded", "failed"}:
+                        raise ValueError("prior offer write is still running; inspect status before another write")
+                return function(*args, **kwargs)
+            except (ValueError, OSError, azure_market.InventoryError) as error:
+                raise click.ClickException(str(error)) from None
+    return wrapped
 
 
 @click.group("azure-draft")
@@ -25,6 +70,7 @@ def azure_draft_command():
 @click.option("--versions", default=VERSIONS_URL, metavar="SOURCE", help="Application/Websoft9 version source URL or local JSON.")
 @click.option("--websoft9-version", default=None, help="Explicit Console release included in the image; overrides the versions source.")
 @click.option("--submit", is_flag=True, help="Create the draft in VMLab Partner Center. Otherwise render locally only.")
+@guarded_submission
 def create_command(app, offer_id, catalog, versions, websoft9_version, submit):
     try:
         _, by_id = catalog_data.load_catalog(catalog)
@@ -156,10 +202,14 @@ def update_status_command(offer_id, receipt):
 
 
 @azure_draft_command.command("complete")
-@click.option("--offer-id", required=True, help="Existing, never-published Activepieces draft ID.")
+@click.option("--app", required=True, help="Application matching the existing draft.")
+@click.option("--catalog", default=CATALOG_URL)
+@click.option("--versions", default=VERSIONS_URL)
+@click.option("--offer-id", required=True, help="Existing, never-published VM draft ID.")
 @click.option("--submit", is_flag=True, help="Save draft setup. Without this flag only inspect and validate.")
-def complete_command(offer_id, submit):
-    """Set standard terms, category, reference contacts/audience, logos and plan overview."""
+@guarded_submission
+def complete_command(app, catalog, versions, offer_id, submit):
+    """Set template terms, categories, vendor contacts/audience, logos and plan overview."""
     try:
         if not azure_draft.OFFER_ID.fullmatch(offer_id):
             raise ValueError("invalid offer id")
@@ -167,13 +217,17 @@ def complete_command(offer_id, submit):
         if path.exists():
             raise ValueError("setup receipt already exists; use complete-status before any further action")
         token = azure_market._access_token(60, "azure-vmlab")
-        payload, metadata = azure_draft_setup.prepare(offer_id, token)
+        _, applications = catalog_data.load_catalog(catalog)
+        if app not in applications:
+            raise ValueError("application is not in the catalog")
+        payload, metadata = azure_draft_setup.prepare(offer_id, token, item=applications[app],
+                                                    values=catalog_data.load_versions(versions).get(app, []))
         if submit:
             record = {**metadata, "requestState": "prepared-outcome-unknown",
                       "verificationExpectations": azure_draft_setup.verification_expectations(payload)}
             text = json.dumps(record, indent=2) + "\n"
             catalog_file.replace(path, text, expected=None)
-            response = azure_draft_setup.post(payload, token)
+            response = azure_draft_setup.post(payload, token, offer_id=offer_id, snapshot_hash=metadata.get("snapshotHash"))
             record.update(response)
             record["requestState"] = "accepted"
             catalog_file.replace(path, json.dumps(record, indent=2) + "\n", expected=text.encode())
@@ -243,8 +297,9 @@ def status_command(offer_id):
 
 
 @azure_draft_command.command("configure-plan")
-@click.option("--offer-id", required=True, help="Existing unpublished Activepieces offer ID.")
+@click.option("--offer-id", required=True, help="Existing unpublished VM offer ID.")
 @click.option("--submit", is_flag=True, help="Save the requested price, trial, reservations, CSP and technical draft settings.")
+@guarded_submission
 def configure_plan_command(offer_id, submit):
     """Configure the standard plan without publishing or adding VM image versions."""
     try:
@@ -301,6 +356,7 @@ def configure_plan_status_command(offer_id):
 @azure_draft_command.command("refine-plan")
 @click.option("--offer-id", required=True)
 @click.option("--submit", is_flag=True, help="Save only the approved v7 size recommendations and CSP opt-in.")
+@guarded_submission
 def refine_plan_command(offer_id, submit):
     """Refine an inspected plan without retrying the previous configuration."""
     try:
@@ -327,8 +383,10 @@ def refine_plan_command(offer_id, submit):
         expectations += [e for e in previous["verificationExpectations"] if e["selector"]["resource"] not in kinds]
         metadata = {"platform": "azure-vmlab", "offerId": offer_id, "productId": tree["root"],
                     "planId": "standard", "payloadHash": digest(payload), "previousJobId": previous["jobId"],
-                    "securityType": "trusted", "recommendedVmSizes": azure_draft_plan.RECOMMENDED_VM_SIZES,
-                    "resellerChannelState": "all", "vmImageVersionsIncluded": 0,
+                    "securityType": azure_draft_plan.plan_settings()["securityType"],
+                    "recommendedVmSizes": azure_draft_plan.plan_settings()["recommendedVmSizes"],
+                    "resellerChannelState": azure_draft_plan.read_json(azure_draft.TEMPLATE)["resellConfiguration"]["resellerChannelState"],
+                    "vmImageVersionsIncluded": 0,
                     "imageCapabilitiesVerified": False, "submitted": False}
         if submit:
             record = {**metadata, "requestState": "prepared-outcome-unknown", "verificationExpectations": expectations}

@@ -17,7 +17,10 @@ publisher (`azure`) is not enabled for updates.
 - An explicit code is authoritative, as in AWS: it can reassign copy to the
   selected app, but cannot bypass authenticated seller ownership, VM identity,
   resource ownership or publication-state checks.
-- Successful live submission evidence selects the published branch. Draft-only
+- Successful live submission evidence selects the published branch. Completed
+  historical failures do not negate a success, but a mixed history requires fresh
+  authenticated current-live submission evidence (`generallyAvailable`, succeeded).
+  Any pending/unknown live attempt still stops the run. Draft-only
   submissions select the full draft branch. Missing/unknown evidence, pending live
   submissions and preview-only offers stop the run. Absence from the storefront
   alone never proves that an offer is a draft.
@@ -45,24 +48,42 @@ existing plans are also refreshed using the first current release, rather than
 retaining stale wording. No plan is deleted. All refreshed fields are sent even
 if unchanged.
 
-Markets are not authored by the template: existing plan markets and audiences are
+Existing plan markets and audiences are
 preserved. New plans are public and use this offer's first plan's markets. When a
-draft has no plans and explicit releases are available, populated, unanimous
-public reference markets are required. Paid
+draft has no plans and explicit releases are available, a populated, reviewed
+`planConfiguration.markets` list in the template is required. No reference-offer
+markets are fetched. The list must contain unique lowercase two-letter codes. Paid
 China markets stop the run.
 
-Support/engineering contacts and the VMLab-labelled preview subscription are
-fetched afresh from VMLab WordPress, Mattermost and MongoDB references and must
-agree. CSP business metadata is instead authored in `data/listing/vendor.json`,
+Support/engineering contacts and the preview subscription are authored in
+`data/listing/vendor.json`, under `vendors[id=vmlab].azureConfiguration.supportContact`,
+`engineeringContact` and `previewAudiences`. Each contact
+requires populated `name`, `email` and `phone` (digits and spaces only).
+`previewAudiences` must contain exactly one object with `type: "subscription"`,
+a valid subscription UUID in `id` and a populated `label`. Values and the label
+are used as authored; no reference offer is read or used as fallback.
+The shared values were seeded once, at the user's explicit request, from Offer ID
+`neo4j`'s authenticated draft configuration on 2026-12-05. Exactly one subscription
+was present; source labels and contact digits were preserved, with legacy phone
+punctuation removed for validation. This is provenance, not a runtime dependency:
+updates never fetch `neo4j` or any other offer for shared configuration.
+CSP business metadata is authored in `data/listing/vendor.json`,
 under `vendors[id=vmlab].azureConfiguration`, selected by the template's
 `vendorId: "vmlab"`. `cloudSolutionProviderContact` contains `name`, `email`,
 `phone` (digits and spaces only); `cloudSolutionProviderMarketingMaterials`
 contains an unsigned HTTPS URL without credentials. No CSP environment inputs
-or reference-offer CSP fallback are used. The four fields contain user-confirmed
+or reference-offer CSP fallback are used. The CSP fields contain user-confirmed
 business values. Incomplete metadata is valid staging data,
 but both draft and published offer refreshes stop with the configuration path
 until all fields are populated and valid. CSP metadata is
-included in the existing vendor/source approval hash; changes require a new plan.
+included in the existing vendor/source approval hash together with shared contacts
+and preview audiences. Changes require a new plan. The template retains rendering
+and configuration policies and selects the supplier by `vendorId`; it does not
+duplicate shared contacts or subscriptions. The supplier's top-level `supportContact`
+remains an email string for copy consumers, not a structured Azure contact or fallback.
+`azure-draft complete` uses the same local metadata and now requires an explicit
+application and release source. It is no longer Activepieces-only. The separate
+copy/version-plan-only `azure-draft update` preserves existing contacts by design.
 
 Existing VM image versions are preserved exactly, never copied into new plans.
 An existing image/SKU configuration incompatible with the template blocks refresh;
@@ -77,19 +98,33 @@ capability flags and OS/version copy are authoring claims, not verified image fa
   unchanged.
 - Product alias and all English Offer listing copy/links are refreshed, together
   with support, engineering and CSP contacts and the CSP marketing URL.
+- `commercial-marketplace-setup` is included: the template's
+  `commercialMarketplaceSetup` defines `sellThroughMicrosoft: true` and
+  `requestPrivateOfferEnabled: true`. Customer private-offer requests are enabled
+  by default; this does not create private offers, plans or plan audiences.
+  Incompatible non-transactable `callToAction` and
+  `accessUrl` fields are removed; other existing setup fields are preserved;
+  the supported authoring policy is a transactable VM. Changing commercial
+  settings still requires live-account business validation, not just schemas.
 - Standard Microsoft terms and template categories replace the previous values;
   custom terms, standard-contract amendments and custom amendments are cleared.
 - Preview Audience is **replaced**, not appended: exactly one reviewed VMLab
   subscription remains. Template reseller/CSP opt-in and all three authorized
   Offer logo slots are refreshed, even if unchanged.
-- Contacts and the preview subscription use the same validated reference sources
-  as draft refresh; CSP uses vendor metadata. Both modes fetch and bind the logo
+- Contacts, the preview subscription and CSP use the same validated vendor metadata
+  as draft refresh. Both modes fetch and bind the logo
   bytes to approval. Missing/invalid configuration stops planning before any write.
+- Customer leads use `leadDestination: "table"` and runtime-fetched `key1` from
+  `vmlabdata`. `customer-leads` replaces the old destination configuration and
+  preserves its existing durable ID, or creates the resource if missing.
 - Existing resource IDs and product identity remain unchanged. Fields not authored
   by the template are preserved, not invented from unrelated offers. Only the
   supported offer configuration resources (`product`, `listing`, `property`,
-  `price-and-availability-offer`, `reseller`, `listing-asset`) are submitted;
-  operational resources such as submissions are not configuration to replay.
+  `price-and-availability-offer`, `reseller`, `listing-asset`,
+  `commercial-marketplace-setup`, `customer-leads`) are submitted (ten resources
+  including three logos for published offers);
+  operational resources such as submissions/private-audience synchronization
+  are never replayed. Non-English listing content and non-logo assets are preserved.
 - Neither mode sends a plan, plan-listing, plan pricing or plan technical resource,
   or any resource containing a `plan` reference.
   No draft/live plan is touched or created, even when a newer app version exists.
@@ -115,7 +150,7 @@ same publisher/resources. No fallback to `AZURE_*`, AWS roles, `azure/login`,
 subscription deployment or Azure OIDC is used.
 
 Artifacts contain public before/after fields and hashes for private contacts,
-subscriptions, amendments and image sources. Raw resource trees/configure payloads
+subscriptions, custom terms/URLs, standard/custom amendments and image sources. Raw resource trees/configure payloads
 remain in memory. No raw backend data, signed asset query strings or tokens are
 persisted. Source snapshots, template/vendor/identity hashes, payload hashes and
 full resource snapshot hashes bind the review.
@@ -132,6 +167,16 @@ read the draft, so a mismatch means its state or configuration changed after
 review. Start a new plan and review the new hash; do not ignore or force past
 the existing draft.
 
+Actions serialize Azure runs publisher-wide (including the separate status workflow),
+with a bounded multi-run queue. They require `--github-state`: identities and hash-only
+verification expectations are stored on a dedicated GitHub branch using a file-SHA
+compare-and-swap **before** any marketplace POST. A state-write conflict, outage or
+missing history stops the run. Local CLI submissions scan all offer-specific action
+ledgers, not just the current plan hash, and share locks/history with legacy draft
+stages. A prior unknown/running request blocks a different plan too. A completed
+request permits a newly reviewed different plan against current state even if its
+business validation/field verification failed; this is not a retry of the old plan.
+
 Intent is persisted before each one-shot, non-retried configure POST; accepted job
 IDs are saved immediately. The Action retains `azure-apply.json` even on failure.
 Azure apply-job reruns are blocked because a fresh runner cannot prove that a prior
@@ -142,8 +187,116 @@ workflow to generate/review a fresh plan. Never blindly retry a partial/unknown 
 publication.** Edits save Partner Center draft configuration, including for
 published offers. No submission, lifecycle or private-audience-sync resources are
 sent. No automatic preview/live publication, VM image upload, deployment, waiting
-loop or field read-back occurs. Check job status/Partner Center separately; missing
+loop occurs. The Action makes one status/read-back check after acceptance; pending
+jobs require the separate status workflow. Missing
 image versions can fail business validation even after fields are saved.
+
+### Durable-state rollout and recovery
+
+Before enabling the new Action, an operator must inspect/reconcile previous receipts
+and Partner Center jobs, create the dedicated `marketplace-azure-state` branch, and
+place `azure-vmlab-state.json` at its root. `ci/azure-vmlab-state.initial.json` is the
+initial schema **only after prior history is confirmed resolved**; import unresolved
+prior target records into `offers[offerId]` rather than starting an empty history.
+For old receipts, copy the envelope's `planHash` into each target record; do not
+invent missing verification expectations. Old receipts can establish job status,
+but cannot assert field verification when those hashes were not recorded.
+The file is `{schemaVersion: 1, platform: "azure-vmlab", offers: {offerId: [records]}}`.
+Retain record order and all prior plan hashes; never clear/reinitialize lost history.
+Only identities, request/job state and field hashes belong here, never raw payloads.
+
+`AZURE_VMLAB_STATE_BRANCH` optionally selects another dedicated branch (not main/master).
+The apply/status jobs need repository Contents write access for this branch; keep
+main protected and restrict state-branch edits/deletion to authorized operators.
+Missing initialization deliberately blocks apply; planning remains read-only.
+
+`mk offer azure-update status --receipt <azure-apply.json>` reads job status and
+verifies edited and preserved configuration, including untouched plans/images and
+ingested logo bytes. It reports `PENDING`, `VERIFIED` or `REVIEW_REQUIRED`, separating
+`jobValidationPassed` from `resourceFieldsVerified`. A terminal verification/business
+failure returns nonzero after saving the sanitized result. No publication is requested.
+
+`Azure Offer Status` / `azure-update state-status --offer-id <id> --plan-hash <hash>
+--output <path>` works across runners from durable history. For an unknown request,
+an explicitly inspected `--job-id` may be attached only to the exact reviewed hash;
+the job's returned product identity must match before status/read-back. No force-clear,
+automatic retry or assumed-not-submitted recovery is provided. If no corresponding
+job can be established, manual investigation remains required.
+
+### Catalog completeness
+
+Optional null use-case/related-app arrays are treated as absent; invalid non-array
+values still fail. Azure validates summary only if the template consumes it.
+`azure-catalog-fallbacks.json` contains a source-backed FFmpeg overview for its empty
+public catalog fields, applied only when overview is missing; explicit catalog text
+wins. The fallback document is approval-hashed and does not change Contentful.
+`python -m ci.check_azure_catalog` and the weekly/manual `Azure Catalog Render Check`
+validate every application against the current catalog and version source without
+seller access. Other missing required content remains an error, never invented.
+
+### Azure Table leads and runtime credentials
+
+Local metadata lives in `data/listing/vendor.json`, under
+`vendors[id=vmlab].azureConfiguration.customerLeads`:
+
+```json
+{
+  "leadDestination": "table",
+  "storageAccount": {
+    "name": "vmlabdata",
+    "keyName": "key1",
+    "endpointSuffix": "core.windows.net"
+  }
+}
+```
+
+No key or connection string is accepted in this metadata or in a new GitHub Secret.
+Plan/apply and generic draft completion use the existing isolated `AZURE_VMLAB_*`
+service-principal credentials to acquire a **separate ARM token**. Discovery lists
+enabled, accessible subscriptions and their storage accounts, requires exactly one
+matching identity, checks the account's Table endpoint and shared-key support, then
+calls Storage RP `listKeys` and selects the named full-access `key1` (never array order
+or key2). This is a read action, not key regeneration. No storage account, key, table,
+role assignment or lead data is mutated by the client.
+
+Automatic discovery requires subscription visibility (`Microsoft.Resources/subscriptions/read`)
+and storage-account read/list access. Both plan and apply identities also require
+`Microsoft.Storage/storageAccounts/read` and
+`Microsoft.Storage/storageAccounts/listKeys/action` for the intended account.
+Partner Center permissions alone do not grant these ARM permissions. Prefer a
+narrow custom role; no Contributor/Owner or key-regeneration permission is needed.
+If broad discovery is undesirable, add the non-secret storage account `resourceId`
+to metadata; the account/key can then be read directly with account-scoped access.
+Ensure the authenticated tenant/application can access the target account.
+
+The 2026-12-05 local read-only check acquired an ARM token but found **zero enabled
+visible subscriptions** with the current VMLab credentials. Live key retrieval is
+therefore not yet verified: grant appropriate access (or configure the account's
+resourceId and account-scoped permissions) before running the new full update.
+The adapter fails closed and never falls back to a connection string pasted into
+chat, a generic Azure account, or a stored key. No role grants were executed.
+
+Raw keys/connection strings remain in memory and are sent only to the configure
+endpoint. Review artifacts, receipts and durable state contain only the account/key
+selector and hashes, not raw keys, connections, tokens or discovered subscription
+IDs. Apply fetches fresh key1 and rebuilds the reviewed payload, so a key change
+between plan and apply requires a new plan/approval. Keep the key stable during
+asynchronous Marketplace processing; this is not an automatic rotation workflow.
+
+The current customer-leads schema permits the read-only mask `*********` for a saved
+connection string. Verification checks destination and visible configuration, but
+does **not** claim a masked credential was compared exactly: it reports
+`VERIFIED_WITH_MASKED_SECRETS`, `nonSecretFieldsVerified: true`,
+`resourceFieldsVerified: false` and the masked field names when business validation
+passes and all other checks match. Without a mask, exact secret hashes are compared.
+This is not proof of lead delivery or Table network reachability. Marketplace's
+lead validation/test-lead operation and publication remain separate, explicit steps.
+Status checks never fetch storage keys or read customer lead records.
+
+Sources verified: [customer-leads schema](https://schema.mp.microsoft.com/schema/customer-leads/2026-11-01),
+[Azure Table lead configuration](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/commercial-marketplace-lead-management-instructions-azure-table),
+[Storage account ListKeys](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list-keys?view=rest-storagerp-2025-06-01)
+and [Storage account List](https://learn.microsoft.com/en-us/rest/api/storagerp/storage-accounts/list?view=rest-storagerp-2025-06-01).
 
 ## Local usage
 

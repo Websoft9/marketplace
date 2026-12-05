@@ -111,6 +111,20 @@ class AzureDraftPlanTests(unittest.TestCase):
         self.assertEqual(listing["cloudSolutionProviderContact"], CONTACT)
         self.assertEqual(technical["vmImageVersions"], [])
 
+    def test_authoring_and_validation_use_changed_template_business_values(self):
+        settings = copy.deepcopy(self.settings)
+        settings["pricing"]["corePricing"]["pricePerCore"] = 0.031
+        settings["trial"] = {"type": "month", "value": 2}
+        settings["recommendedVmSizes"] = ["d2s-standard-v5"]
+        template = read_json(azure_draft.TEMPLATE)
+        template["planConfiguration"] = settings
+        with mock.patch.object(service, "read_json", return_value=template):
+            payload = service.build(self.tree, CONTACT, "https://example.com/partners", settings)
+            service.validate(payload, PRODUCT, PLAN)
+            self.assertIn("USD 0.031", payload["resources"][0]["description"])
+            self.assertIn("2 month", payload["resources"][0]["description"])
+            self.assertEqual(payload["resources"][2]["recommendedVmSizes"], ["d2s-standard-v5"])
+
     def test_technical_sizes_order_ports_and_safety_exceptions(self):
         technical = self.payload["resources"][2]
         self.assertEqual(technical["operatingSystem"], {"family": "linux", "type": "ubuntu"})

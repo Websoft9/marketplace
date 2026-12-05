@@ -140,9 +140,11 @@ def _request_json(url, *, timeout, token=None, data=None, context="Azure invento
     return result
 
 
-def _access_token(timeout, platform="azure", progress=None):
+def _access_token(timeout, platform="azure", progress=None, *, scope="https://graph.microsoft.com/.default"):
     # No generic fallback for VMLab: an absent/partial set must never borrow Websoft9 credentials.
     prefix = "AZURE_VMLAB" if platform == "azure-vmlab" else "AZURE"
+    if scope not in {"https://graph.microsoft.com/.default", "https://management.azure.com/.default"}:
+        raise InventoryError("unsupported Azure token audience")
     keys = tuple(f"{prefix}_{suffix}" for suffix in ("TENANT_ID", "CLIENT_ID", "CLIENT_SECRET"))
     values = {key: os.environ.get(key, "").strip() for key in keys}
     missing = [key for key, value in values.items() if not value]
@@ -154,7 +156,7 @@ def _access_token(timeout, platform="azure", progress=None):
     data = urllib.parse.urlencode({
         "grant_type": "client_credentials", "client_id": client,
         "client_secret": secret,
-        "scope": "https://graph.microsoft.com/.default",
+        "scope": scope,
     }).encode()
     response = _request_json(
         f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",

@@ -1,0 +1,19 @@
+name: Azure Catalog Render Check
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'Websoft9/marketplace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check .
+      - run: python -m ci.check_azure_catalog

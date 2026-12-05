@@ -16,7 +16,7 @@ from cli.offer import digest, read_json
 from cli.store_models import Product
 from tests.test_azure_draft import ITEM
 from tests.test_azure_draft_plan import plan_tree, PLAN
-from tests.test_azure_draft_setup import PRODUCT, CONTACT, SUBSCRIPTION, JOB
+from tests.test_azure_draft_setup import PRODUCT, CONTACT, SUBSCRIPTION, JOB, LEAD_CONNECTION
 
 
 IDENTITIES = {"activepieces": ["Activepieces"], "wordpress": ["WordPress"]}
@@ -34,6 +34,8 @@ def fixture():
          "identity": {"externalId": "test1234"}, "type": "azureVirtualMachine", "alias": "Old alias"},
         {"$schema": draft.schema("reseller"), "id": "reseller/" + PRODUCT.split("/")[1],
          "product": PRODUCT, "resellerChannelState": "notSet", "audiences": []},
+        {"$schema": draft.schema("commercial-marketplace-setup"), "id": "commercial-marketplace-setup/" + PRODUCT.split("/")[1],
+         "product": PRODUCT, "sellThroughMicrosoft": True},
     ])
     return tree
 
@@ -41,9 +43,15 @@ def fixture():
 class AzureOfferUpdateTests(unittest.TestCase):
     def setUp(self):
         self.tree = fixture()
+        environment = mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "false"})
+        environment.start()
+        self.addCleanup(environment.stop)
+        connection = mock.patch.object(service.azure_leads, "connection", return_value=(LEAD_CONNECTION, {"storageAccountName": "vmlabdata"}))
+        connection.start()
+        self.addCleanup(connection.stop)
 
     def build(self, state="draft", mode="Product information", tree=None, values=VERSIONS):
-        return service.build(tree or self.tree, state, "test1234", ITEM, values, mode, CONTACTS, AUDIENCE, ["us", "gb"])
+        return service.build(tree or self.tree, state, "test1234", ITEM, values, mode, CONTACTS, AUDIENCE, ["us", "gb"], LEAD_CONNECTION)
 
     def test_published_product_information_never_sends_any_plan_resource(self):
         payload, suggestions = self.build("published")
@@ -57,6 +65,8 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 self.assertNotIn(suggestion["version"], suggestion["name"])
         for field, value in CONTACTS.items():
             self.assertEqual(payload["resources"][0][field], value)
+        self.assertTrue(setup.resource(payload, "commercial-marketplace-setup")["requestPrivateOfferEnabled"])
+        self.assertEqual(setup.resource(payload, "customer-leads")["leadDestination"], "table")
 
     def test_published_assets_refresh_same_full_offer_configuration(self):
         payload, _ = self.build("published", "Asset")
@@ -99,7 +109,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 self.assertFalse({service.updates.kind(row) for row in payload["resources"]} & service.PLAN_RESOURCES)
                 self.assertEqual(self.tree, before)
 
-    def test_full_update_requires_reference_configuration_in_every_state_and_mode(self):
+    def test_full_update_requires_configuration_in_every_state_and_mode(self):
         for state in ("draft", "published"):
             for mode in service.MODES:
                 for contacts, audience in ((None, AUDIENCE), (CONTACTS, None)):
@@ -212,6 +222,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 text = json.dumps(report) + service.markdown(report)
                 for secret in (*CONTACT.values(), SUBSCRIPTION, "super-secret-signature"):
                     self.assertNotIn(secret, text)
+                self.assertNotIn(LEAD_CONNECTION, text)
                 self.assertIn("private values redacted", text)
 
     def test_publication_evidence_fails_closed_and_existing_ids_are_supported(self):
@@ -243,7 +254,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
     def prepared(self, state="published"):
         with mock.patch.object(service, "resolve", return_value=["test1234"]), \
              mock.patch.object(service, "target", return_value=(self.tree, state, "test1234", {})), \
-             mock.patch.object(service, "reference_config", return_value=(CONTACTS, AUDIENCE, ["us"])), \
+             mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, ["us"])), \
              mock.patch.object(setup, "validate_current_schemas"), mock.patch.object(setup, "fetch_logo", return_value={}):
              return service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token", "test1234")
 
@@ -257,11 +268,11 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 with self.subTest(mode=mode, with_plans=with_plans), \
                      mock.patch.object(service, "resolve", return_value=["test1234"]), \
                      mock.patch.object(service, "target", return_value=(tree, "published", "test1234", {})), \
-                     mock.patch.object(service, "reference_config", return_value=(CONTACTS, AUDIENCE, None)) as references, \
+                     mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)) as metadata, \
                      mock.patch.object(setup, "validate_current_schemas") as schemas, \
                      mock.patch.object(setup, "fetch_logo", return_value={"logoSourceSha256": "reviewed-logo"}) as logo:
                     plan, payloads = service.prepare(ITEM, VERSIONS, IDENTITIES, mode, "token", "test1234")
-                    references.assert_called_once_with({}, "token", 60, need_markets=False)
+                    metadata.assert_called_once_with(need_markets=False)
                     logo.assert_called_once_with(60)
                     schemas.assert_called_once_with(payloads[0], 60, documents={})
                     self.assertEqual(plan["targets"][0]["logoSourceSha256"], "reviewed-logo")
@@ -348,36 +359,127 @@ class AzureOfferUpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "ownership"):
                 service.target("test1234", "token")
 
-    def test_reference_csp_uses_vendor_metadata_even_when_references_differ(self):
-        refs = [fixture() for _ in range(3)]
-        for tree in refs:
-            setup.resource(tree, "listing").update(copy.deepcopy(CONTACTS))
-            setup.resource(tree, "price-and-availability-offer")["previewAudiences"] = [AUDIENCE]
-        prefix = service.azure.supplier("azure-vmlab")[0] + "."
-        seller = {prefix + name: {"id": PRODUCT} for name in setup.REFERENCES}
-        with mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])), \
-             mock.patch.object(setup, "get_tree", side_effect=refs):
-            contacts, audience, markets = service.reference_config(seller, "token", need_markets=True)
+    def configured_template(self):
+        template = read_json(draft.TEMPLATE)
+        template["planConfiguration"]["markets"] = ["us", "gb"]
+        return template
+
+    def configured_vendor(self):
+        document = read_json(draft.DATA / "vendor.json")
+        vendor = next(row for row in document["vendors"] if row["id"] == "vmlab")
+        vendor["azureConfiguration"] = {**copy.deepcopy(CONTACTS), "previewAudiences": [copy.deepcopy(AUDIENCE)]}
+        return document
+
+    def metadata_reader(self, template=None, vendor=None):
+        original = service.read_json
+        template = template if template is not None else self.configured_template()
+        vendor = vendor if vendor is not None else self.configured_vendor()
+        def read(path):
+            if path == draft.TEMPLATE:
+                return copy.deepcopy(template)
+            if path == draft.DATA / "vendor.json":
+                return copy.deepcopy(vendor)
+            return original(path)
+        return read
+
+    def test_configuration_uses_template_and_vendor_without_backend_requests(self):
+        template = self.configured_template()
+        before = copy.deepcopy(template)
+        document = self.configured_vendor()
+        vendor_before = copy.deepcopy(document)
+        with mock.patch.object(service, "read_json", side_effect=self.metadata_reader(template, document)) as read, \
+             mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])) as vendor, \
+             mock.patch.object(setup, "get_tree") as get_tree, \
+             mock.patch.object(setup, "reference_details") as references:
+            contacts, audience, markets = service.template_config(need_markets=True)
+            self.assertEqual(read.call_args_list, [mock.call(draft.TEMPLATE), mock.call(draft.DATA / "vendor.json")])
+            vendor.assert_called_once_with()
+            get_tree.assert_not_called()
+            references.assert_not_called()
             self.assertEqual(contacts, CONTACTS)
             self.assertEqual(audience, AUDIENCE)
             self.assertEqual(markets, ["us", "gb"])
-        setup.resource(refs[1], "listing")["cloudSolutionProviderContact"]["email"] = "different@example.com"
-        setup.resource(refs[2], "listing")["cloudSolutionProviderMarketingMaterials"] = "https://example.com/different"
-        with mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])), \
-             mock.patch.object(setup, "get_tree", side_effect=refs):
-            contacts, _, _ = service.reference_config(seller, "token")
-            self.assertEqual(contacts["cloudSolutionProviderContact"], CONTACT)
-            self.assertEqual(contacts["cloudSolutionProviderMarketingMaterials"], CONTACTS["cloudSolutionProviderMarketingMaterials"])
+            contacts["supportContact"]["name"] = "Changed"
+            audience["label"] = "Changed"
+            markets.append("fr")
+            self.assertEqual(template, before)
+            self.assertEqual(document, vendor_before)
 
-    def test_missing_csp_metadata_stops_before_reference_requests(self):
-        with mock.patch.object(service.pricing, "contact_from_metadata", side_effect=ValueError(
-                "data/listing/vendor.json vendors[id=vmlab].azureConfiguration.cloudSolutionProviderContact: missing fields")), \
+    def test_invalid_vendor_configuration_has_safe_field_specific_errors(self):
+        invalid = [("supportContact", None), ("engineeringContact", {**CONTACT, "email": "bad-private-email"}),
+                   ("previewAudiences", []), ("previewAudiences", [AUDIENCE, AUDIENCE]),
+                   ("previewAudiences", [{**AUDIENCE, "id": "private-invalid-id"}]),
+                   ("previewAudiences", [{**AUDIENCE, "label": ""}])]
+        for field, value in invalid:
+            document = self.configured_vendor()
+            next(row for row in document["vendors"] if row["id"] == "vmlab")["azureConfiguration"][field] = value
+            with self.subTest(field=field, value=value), mock.patch.object(service, "read_json", side_effect=self.metadata_reader(vendor=document)), \
+                 mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])):
+                with self.assertRaisesRegex(ValueError, rf"azureConfiguration.{field}") as caught:
+                    service.template_config()
+                self.assertNotIn("private-", str(caught.exception))
+        for key, value in (("vendorId", "other"),):
+            template = self.configured_template()
+            template[key] = value
+            with mock.patch.object(service, "read_json", side_effect=self.metadata_reader(template=template)):
+                with self.assertRaisesRegex(ValueError, key):
+                    service.template_config()
+
+    def test_template_markets_required_only_for_new_draft_plans(self):
+        for markets in (None, [], ["cn"], ["us", "us"], ["invalid"], "us", [None]):
+            template = self.configured_template()
+            template["planConfiguration"]["markets"] = markets
+            with self.subTest(markets=markets), mock.patch.object(service, "read_json", side_effect=self.metadata_reader(template=template)), \
+                 mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])):
+                self.assertIsNone(service.template_config()[2])
+                with self.assertRaisesRegex(ValueError, "planConfiguration.markets"):
+                    service.template_config(need_markets=True)
+
+    def test_prepare_uses_template_without_any_reference_offer_requests(self):
+        template = self.configured_template()
+        read = self.metadata_reader(template=template)
+        for state in ("draft", "published"):
+            for mode in service.MODES:
+                for with_plans in (False, True):
+                    tree = fixture()
+                    if not with_plans:
+                        tree["resources"] = [row for row in tree["resources"]
+                                             if service.updates.kind(row) not in service.PLAN_RESOURCES]
+                    with self.subTest(state=state, mode=mode, with_plans=with_plans), \
+                         mock.patch.object(service, "read_json", side_effect=read), \
+                         mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])), \
+                         mock.patch.object(service, "resolve", return_value=["test1234"]), \
+                         mock.patch.object(service, "target", return_value=(tree, state, "test1234", {})), \
+                         mock.patch.object(setup, "get_tree") as get_tree, \
+                         mock.patch.object(setup, "reference_details") as references, \
+                         mock.patch.object(setup, "validate_current_schemas"), \
+                         mock.patch.object(setup, "fetch_logo", return_value={}):
+                        plan, payloads = service.prepare(ITEM, VERSIONS, IDENTITIES, mode, "token", "test1234")
+                        get_tree.assert_not_called()
+                        references.assert_not_called()
+                        self.assertEqual(setup.resource(payloads[0], "listing")["supportContact"], CONTACT)
+                        self.assertEqual(setup.resource(payloads[0], "price-and-availability-offer")["previewAudiences"], [AUDIENCE])
+                        self.assertNotIn(SUBSCRIPTION, json.dumps(plan) + service.markdown(plan))
+
+    def test_shared_vendor_metadata_changes_invalidate_review_hash(self):
+        for field in ("supportContact", "engineeringContact", "previewAudiences"):
+            document = self.configured_vendor()
+            read = self.metadata_reader(vendor=document)
+            with self.subTest(field=field), mock.patch.object(service, "read_json", side_effect=read):
+                before = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
+                next(row for row in document["vendors"] if row["id"] == "vmlab")["azureConfiguration"][field] = "Changed"
+                self.assertNotEqual(before, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES))
+
+    def test_missing_vendor_csp_configuration_never_uses_backend_fallback(self):
+        with mock.patch.object(service, "read_json", side_effect=self.metadata_reader()), \
+             mock.patch.object(service.pricing, "contact_from_metadata", side_effect=ValueError(
+                 "data/listing/vendor.json vendors[id=vmlab].azureConfiguration.cloudSolutionProviderContact: missing fields")), \
              mock.patch.object(setup, "get_tree") as get_tree:
             with self.assertRaisesRegex(ValueError, r"vendor.json.*azureConfiguration.cloudSolutionProviderContact"):
-                service.reference_config({}, "token")
+                service.template_config()
             get_tree.assert_not_called()
 
-    def test_csp_metadata_is_bound_to_approval_source_hash(self):
+    def test_vendor_csp_configuration_is_bound_to_approval_source_hash(self):
         before = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
         original = service.read_json
         def changed(path):
@@ -387,6 +489,37 @@ class AzureOfferUpdateTests(unittest.TestCase):
             return document
         with mock.patch.object(service, "read_json", side_effect=changed):
             self.assertNotEqual(before, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES))
+
+    def test_vendor_selection_is_by_id_and_template_contacts_are_not_a_fallback(self):
+        document = self.configured_vendor()
+        document["vendors"].reverse()
+        template = self.configured_template()
+        template["draftSetup"]["supportContact"] = {**CONTACT, "name": "Wrong template contact"}
+        read = self.metadata_reader(template, document)
+        with mock.patch.object(service, "read_json", side_effect=read), \
+             mock.patch.object(service.pricing, "read_json", side_effect=read):
+            contacts, audience, _ = service.template_config()
+            self.assertEqual(contacts, CONTACTS)
+            self.assertEqual(audience, AUDIENCE)
+            vendor = next(row for row in document["vendors"] if row["id"] == "vmlab")
+            del vendor["azureConfiguration"]["supportContact"]
+            with self.assertRaisesRegex(ValueError, "azureConfiguration.supportContact"):
+                service.template_config()
+
+    def test_shared_vendor_shapes_allow_staging_but_reject_unknown_fields(self):
+        document = self.configured_vendor()
+        vendor = next(row for row in document["vendors"] if row["id"] == "vmlab")
+        for field in ("supportContact", "engineeringContact"):
+            vendor["azureConfiguration"][field] = {"name": "", "email": "", "phone": ""}
+        vendor["azureConfiguration"]["previewAudiences"] = []
+        draft.select_vendor(document, "vmlab")
+        for field, value in (("supportContact", "email-only"), ("engineeringContact", {"name": ""}),
+                             ("previewAudiences", [{"id": "private-id"}]), ("token", "private-token")):
+            changed = copy.deepcopy(document)
+            next(row for row in changed["vendors"] if row["id"] == "vmlab")["azureConfiguration"][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "azureConfiguration") as caught:
+                draft.select_vendor(changed, "vmlab")
+            self.assertNotIn("private-", str(caught.exception))
 
     def test_partial_recheck_and_unknown_post_retain_sanitized_receipts(self):
         base, payloads = self.prepared()
@@ -416,6 +549,206 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 self.assertEqual(post.call_count, 1 if failure == "recheck" else 2)
                 for secret in ("private backend error", "secret-token", CONTACT["email"]):
                     self.assertNotIn(secret, output.read_text() + result.output)
+
+    def test_contract_terms_and_amendments_are_hash_redacted(self):
+        prop = setup.resource(self.tree, "property")
+        fields = ("standardContractAmendment", "termsOfUse", "termsOfUseUrl", "customAmendments")
+        for field in fields:
+            prop[field] = ["PRIVATE-CONTRACT"] if field == "customAmendments" else "PRIVATE-CONTRACT"
+        payload, _ = self.build("published")
+        changes = service.changes(payload, self.tree)
+        self.assertNotIn("PRIVATE-CONTRACT", json.dumps(changes))
+        actual = next(row for row in changes if row["resource"] == "property")
+        self.assertTrue(all(actual["fields"][field]["private"] for field in fields))
+
+    def test_historical_live_failures_require_current_live_corroboration(self):
+        history = [{"target": {"targetType": "live"}, "status": "completed", "result": result}
+                   for result in ("failed", "succeeded")]
+        self.assertEqual(service.publication_state(history), "published")
+        prefix = service.azure.supplier("azure-vmlab")[0] + "."
+        live_tree = {"root": PRODUCT, "target": {"targetType": "live"}, "resources": [
+            {"$schema": draft.schema("submission"), "product": PRODUCT, "target": {"targetType": "live"},
+             "status": "completed", "result": "succeeded", "lifecycleState": "generallyAvailable"}]}
+        with mock.patch.object(service.azure, "_seller_products", return_value={prefix + "test1234": {"id": PRODUCT}}), \
+             mock.patch.object(service.azure, "_public_codes", return_value={prefix + "test1234"}), \
+             mock.patch.object(service.azure, "_live_product", return_value=object()), \
+             mock.patch.object(setup, "get_tree", return_value=self.tree), \
+             mock.patch.object(service.azure, "_pages", return_value=history), \
+             mock.patch.object(service.azure, "_request_json", return_value=live_tree):
+            self.assertEqual(service.target("test1234", "token")[1], "published")
+            live_tree["resources"][0]["result"] = "failed"
+            with self.assertRaisesRegex(ValueError, "current live"):
+                service.target("test1234", "token")
+        history.append({"target": {"targetType": "live"}, "status": "running"})
+        with self.assertRaisesRegex(ValueError, "not confirmed"):
+            service.publication_state(history)
+
+    def test_unknown_prior_request_blocks_different_plan_hash(self):
+        plan, payloads = self.prepared()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service, "prepare", return_value=(plan, payloads)), \
+             mock.patch.object(draft, "_post_validated") as post:
+            directory = Path(tmp) / "data/.work/azure-vmlab"
+            directory.mkdir(parents=True)
+            old = {"offerId": "test1234", "productId": PRODUCT, "planHash": "b" * 64,
+                   "requestState": "prepared-outcome-unknown"}
+            (directory / ("test1234-action-" + "b" * 64 + ".json")).write_text(json.dumps(old))
+            path = Path(tmp) / "plan.json"
+            path.write_text(json.dumps(plan))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"],
+                                             "--output", str(Path(tmp) / "receipt.json")])
+            self.assertNotEqual(result.exit_code, 0)
+            self.assertIn("outcome unknown", result.output)
+            post.assert_not_called()
+
+    def test_receipt_verify_reports_job_and_fields_separately_and_preserves_plans(self):
+        payload, _ = self.build("published")
+        expectations = service.verification_expectations(payload, self.tree)
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "verificationExpectations": expectations}
+        changed = {row.get("id") for row in payload["resources"] if row.get("id")}
+        saved = {"resources": [copy.deepcopy(row) for row in self.tree["resources"] if row.get("id") not in changed]
+                 + copy.deepcopy(payload["resources"])}
+        with mock.patch.object(service.pricing, "read_status", return_value={"jobStatus": "completed", "jobResult": "failed"}), \
+             mock.patch.object(setup, "get_tree", return_value=saved):
+            status = service.verify_record(record, "token")
+            self.assertTrue(status["resourceFieldsVerified"])
+            self.assertFalse(status["jobValidationPassed"])
+            setup.resource(saved, "plan")["alias"] = "unexpected-plan-write"
+            status = service.verify_record(record, "token")
+            self.assertFalse(status["resourceFieldsVerified"])
+            self.assertIn("plan.preserved-resource", status["fieldMismatches"])
+        self.assertNotIn(CONTACT["email"], json.dumps(expectations))
+
+    def test_remote_submission_intent_is_saved_before_post(self):
+        plan, payloads = self.prepared()
+        remote = mock.Mock()
+        remote.load.return_value = {}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service, "prepare", return_value=(plan, payloads)), \
+             mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+             mock.patch.object(commands.azure_submission_state, "GitHubState", return_value=remote), \
+             mock.patch.object(draft, "_post_validated") as post:
+            def submit(*args):
+                self.assertEqual(remote.save.call_count, 1)
+                self.assertEqual(remote.save.call_args.args[1]["requestState"], "prepared-outcome-unknown")
+                return {"jobId": JOB, "jobStatus": "running", "jobResult": "pending"}
+            post.side_effect = submit
+            path = Path(tmp) / "plan.json"
+            path.write_text(json.dumps(plan))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"], "--github-state",
+                                             "--output", str(Path(tmp) / "receipt.json")])
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(remote.save.call_count, 2)
+
+    def test_commercial_setup_policy_is_submitted_and_missing_policy_blocks(self):
+        setup.resource(self.tree, "commercial-marketplace-setup").update(
+            {"sellThroughMicrosoft": False, "callToAction": "freeTrial", "accessUrl": "https://example.com/trial"})
+        payload, _ = self.build("published")
+        self.assertTrue(setup.resource(payload, "commercial-marketplace-setup")["sellThroughMicrosoft"])
+        self.assertNotIn("callToAction", setup.resource(payload, "commercial-marketplace-setup"))
+        self.assertNotIn("accessUrl", setup.resource(payload, "commercial-marketplace-setup"))
+        with mock.patch.object(setup, "commercial_configuration", side_effect=ValueError("missing commercial policy")):
+            with self.assertRaisesRegex(ValueError, "missing commercial"):
+                self.build("published")
+
+    def test_fresh_runner_cannot_bypass_durable_unknown_history(self):
+        plan, payloads = self.prepared()
+        remote = mock.Mock()
+        remote.load.return_value = {"test1234": [{"offerId": "test1234", "productId": PRODUCT,
+                                                "planHash": "b" * 64, "requestState": "prepared-outcome-unknown"}]}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service, "prepare", return_value=(plan, payloads)), \
+             mock.patch.object(commands.azure_submission_state, "GitHubState", return_value=remote), \
+             mock.patch.object(draft, "_post_validated") as post:
+            path = Path(tmp) / "plan.json"
+            path.write_text(json.dumps(plan))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"], "--github-state",
+                                             "--output", str(Path(tmp) / "receipt.json")])
+            self.assertNotEqual(result.exit_code, 0)
+            self.assertIn("outcome unknown", result.output)
+            post.assert_not_called()
+            remote.save.assert_not_called()
+
+    def test_status_supports_legacy_offer_ids_and_terminal_failure_is_not_success(self):
+        record = {"offerId": "graylog", "productId": PRODUCT, "planHash": "a" * 64,
+                  "jobId": JOB, "requestState": "accepted"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service, "verify_record", return_value={**record, "jobStatus": "completed", "jobResult": "failed",
+                                                                        "jobValidationPassed": False, "resourceFieldsVerified": True}), \
+             mock.patch.object(draft, "_post_validated") as post:
+            path = Path(tmp) / "receipt.json"
+            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64,
+                                        "targets": [{key: value for key, value in record.items() if key != "planHash"}]}))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path)])
+            self.assertNotEqual(result.exit_code, 0)
+            self.assertEqual(json.loads(path.read_text())["status"], "REVIEW_REQUIRED")
+            self.assertIn("business validation", result.output)
+            post.assert_not_called()
+
+    def test_reconciliation_rejects_wrong_job_product_without_state_changes(self):
+        record = {"offerId": "graylog", "productId": PRODUCT, "planHash": "a" * 64,
+                  "requestState": "prepared-outcome-unknown"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service.azure, "_request_json", return_value={"resources": []}), \
+             mock.patch.object(service, "verify_record") as verify, \
+             mock.patch.object(draft, "_post_validated") as post:
+            path = Path(tmp) / "receipt.json"
+            original = json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]})
+            path.write_text(original)
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path),
+                                             "--job-id", JOB, "--approve-plan-hash", "a" * 64])
+            self.assertNotEqual(result.exit_code, 0)
+            self.assertIn("does not identify this product", result.output)
+            self.assertEqual(path.read_text(), original)
+            verify.assert_not_called()
+            post.assert_not_called()
+
+    def test_masked_lead_credentials_are_not_claimed_as_exactly_verified(self):
+        payload, _ = self.build("published")
+        changed = {row.get("id") for row in payload["resources"] if row.get("id")}
+        saved = {"resources": [copy.deepcopy(row) for row in self.tree["resources"] if row.get("id") not in changed]
+                 + copy.deepcopy(payload["resources"])}
+        setup.resource(saved, "customer-leads")["tableLeadConfiguration"]["storageAccountConnectionString"] = service.azure_leads.MASK
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64,
+                  "verificationExpectations": service.verification_expectations(payload, self.tree)}
+        with mock.patch.object(service.pricing, "read_status", return_value={"jobStatus": "completed", "jobResult": "succeeded"}), \
+             mock.patch.object(setup, "get_tree", return_value=saved):
+            checked = service.verify_record(record, "token")
+        self.assertFalse(checked["resourceFieldsVerified"])
+        self.assertTrue(checked["nonSecretFieldsVerified"])
+        self.assertTrue(checked["maskedSecretFields"])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service, "verify_record", return_value=checked):
+            path = Path(tmp) / "receipt.json"
+            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path)])
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED_WITH_MASKED_SECRETS")
+            self.assertNotIn(LEAD_CONNECTION, result.output + path.read_text())
+
+    def test_storage_key_rotation_changes_the_reviewed_plan(self):
+        with mock.patch.object(service, "resolve", return_value=["test1234"]), \
+             mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+             mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)), \
+             mock.patch.object(setup, "validate_current_schemas"), mock.patch.object(setup, "fetch_logo", return_value={}):
+            first, _ = service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token", "test1234")
+            import base64
+            rotated = LEAD_CONNECTION.split("AccountKey=")[0] + "AccountKey=" + base64.b64encode(b"rotated-test-key".ljust(64, b"x")).decode() + ";EndpointSuffix=core.windows.net"
+            with mock.patch.object(service.azure_leads, "connection", return_value=(rotated, {"storageAccountName": "vmlabdata"})):
+                second, _ = service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token", "test1234")
+        self.assertNotEqual(first["planHash"], second["planHash"])
+        self.assertNotEqual(first["targets"][0]["payloadHash"], second["targets"][0]["payloadHash"])
+        self.assertNotIn(rotated, json.dumps(second))
 
 
 if __name__ == "__main__":

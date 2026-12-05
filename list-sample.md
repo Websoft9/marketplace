@@ -17,7 +17,7 @@ Pre-configured, customizable, secure, one-click to deploy Odoo 20 Community Edit
 
 ## Description
 
-Odoo is an open-source ERP and CRM platform covering sales, inventory, purchasing, invoicing, manufacturing, projects, point of sale, e-commerce and website. This Azure image runs Odoo 20 Community built for production in your own subscription, rebuilt monthly and versioned per release. Operate it over SSH with the native Docker CLI, or from the Websoft9 Console, whichever your team prefers.
+Odoo is an open-source ERP and CRM platform covering sales, inventory, purchasing, invoicing, manufacturing, projects, point of sale, e-commerce and website. This Azure image runs Odoo built for production in your own subscription, rebuilt monthly and versioned per release. Operate it over SSH with the native Docker CLI, or from the Websoft9 Console, whichever your team prefers.
 
 ### Why it stays yours
 

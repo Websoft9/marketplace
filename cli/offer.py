@@ -637,15 +637,30 @@ def validate_vendor_catalog(document: dict) -> None:
             raise ValueError(f"vendors.{vendor_id}.name must be non-empty text")
         for field, value in profile.items():
             if field == "azureConfiguration":
-                # Business metadata may be staged incomplete; only CSP-consuming
-                # commands require populated values. Keep nested shapes closed.
-                if (not isinstance(value, dict) or set(value) != {
-                        "cloudSolutionProviderContact", "cloudSolutionProviderMarketingMaterials"}
+                # Business metadata may be staged incomplete; consuming commands
+                # require populated values. Keep nested shapes closed.
+                required = {"cloudSolutionProviderContact", "cloudSolutionProviderMarketingMaterials"}
+                optional = {"supportContact", "engineeringContact", "previewAudiences", "customerLeads"}
+                if (not isinstance(value, dict) or not required <= set(value)
+                        or set(value) - required - optional
                         or not isinstance(value.get("cloudSolutionProviderContact"), dict)
                         or set(value["cloudSolutionProviderContact"]) != {"name", "email", "phone"}
                         or any(not isinstance(item, str) for item in value["cloudSolutionProviderContact"].values())
                         or not isinstance(value.get("cloudSolutionProviderMarketingMaterials"), str)):
                     raise ValueError(f"vendors.{vendor_id}.azureConfiguration requires CSP name/email/phone strings and marketing URL text")
+                for contact in ("supportContact", "engineeringContact"):
+                    if contact in value and (not isinstance(value[contact], dict)
+                            or set(value[contact]) != {"name", "email", "phone"}
+                            or any(not isinstance(item, str) for item in value[contact].values())):
+                        raise ValueError(f"vendors.{vendor_id}.azureConfiguration.{contact} requires name/email/phone strings")
+                if "previewAudiences" in value and (not isinstance(value["previewAudiences"], list)
+                        or any(not isinstance(row, dict) or set(row) != {"type", "id", "label"}
+                               or any(not isinstance(item, str) for item in row.values())
+                               for row in value["previewAudiences"])):
+                    raise ValueError(f"vendors.{vendor_id}.azureConfiguration.previewAudiences requires type/id/label objects")
+                if "customerLeads" in value:
+                    from .azure_leads import validate_metadata
+                    validate_metadata(value["customerLeads"])
             elif field == "highlights":
                 if not isinstance(value, list) or not 1 <= len(value) <= 3 or any(not isinstance(item, str) or not item.strip() for item in value):
                     raise ValueError(f"vendors.{vendor_id}.highlights must contain 1–3 non-empty strings")

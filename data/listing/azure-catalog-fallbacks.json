@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "apps": {
+    "ffmpeg": {
+      "overview": "FFmpeg is a multimedia framework for decoding, encoding, transcoding, streaming and filtering audio and video. Its command-line tools convert media files and inspect multimedia streams.",
+      "sources": ["https://ffmpeg.org/about.html"],
+      "reviewedAt": "2026-12-05"
+    }
+  }
+}

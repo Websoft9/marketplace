@@ -7,10 +7,11 @@
   "status": "draft",
   "platform": "azure",
   "marketplaceOfferFamily": "Azure Virtual Machine",
-  "purpose": "Authoring copy consumed by mk offer azure-draft. Not an API payload and not consumed by the AWS mk offer build/plan/apply commands.",
-  "namespaces": ["catalog", "branding", "versions", "vendor", "editions", "os"],
+  "purpose": "Authoring copy and configuration consumed by mk offer azure-draft and azure-update. Not an API payload and not consumed by the AWS mk offer build/plan/apply commands.",
+  "namespaces": ["catalog", "branding", "versions", "vendor", "editions", "os", "planConfiguration"],
   "os": {"version": "26.04", "suffix": "LTS"},
   "planConfiguration": {
+    "markets": [],
     "pricing": {
       "licenseModel": "payAsYouGo",
       "corePricing": {"priceInputOption": "perCore", "pricePerCore": 0.027}
@@ -44,8 +45,13 @@
     }
   },
   "resellConfiguration": {"resellerChannelState": "all", "audiences": []},
+  "commercialMarketplaceSetup": {"sellThroughMicrosoft": true, "requestPrivateOfferEnabled": true},
   "draftSetup": {
     "termsConditions": "standardMicrosoft",
+    "termsOfUseUrl": "",
+    "termsOfUse": "",
+    "standardContractAmendment": "",
+    "customAmendments": [],
     "categories": {
       "it-and-management-tools": ["business-applications"]
     },
@@ -55,7 +61,7 @@
       "name": "{branding.titleTrademark}{versions.choice}{editions.labelSpaced} on {os.display}",
       "summary": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure infrastructure. Operate over SSH with native Docker commands, or through the optional Websoft9 Console.",
       "summaryFallback": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure. Manage it over SSH or from the optional Websoft9 Console.",
-      "description": "{os.display} (Gen2, Trusted Launch). {catalog.trademark}{editions.labelSpaced}{versions.included} with {catalog.relatedApps | join: ', ', ', '}Nginx and Docker Compose. Ports 80/443 for the application, 22 for SSH, 9000 for the optional Console. Commercial editions and managed databases are not included. Billed per vCPU hour after a one-month trial."
+      "description": "{os.display}. {catalog.trademark}{editions.labelSpaced}{versions.included} with {catalog.relatedApps | join: ', ', ', '}Nginx and Docker Compose. Commercial editions and managed databases are not included. Software price: USD {planConfiguration.pricing.corePricing.pricePerCore} per vCPU hour. Software trial: {planConfiguration.trial.value} {planConfiguration.trial.type}."
     }
   },
   "listingCopy": {
@@ -66,7 +72,7 @@
     "descriptionSections": [
       {
         "heading": "",
-        "text": "{catalog.overview} This Azure image runs {catalog.trademark}{versions.choice}{editions.labelSpaced} built for production in your own subscription, rebuilt monthly and versioned per release. Operate it over SSH with the native Docker CLI, or from the Websoft9 Console, whichever your team prefers."
+        "text": "{catalog.overview} This Azure image runs {catalog.trademark} built for production in your own subscription, rebuilt monthly and versioned per release. Operate it over SSH with the native Docker CLI, or from the Websoft9 Console, whichever your team prefers."
       },
       {
         "heading": "Use cases",
@@ -142,6 +148,7 @@
     "supportWebsite": "{vendor.supportWebsite}"
   },
   "reviewNotes": [
+    "azure-update and azure-draft complete read shared contacts, CSP metadata and previewAudiences from vendor.json vendors[id=vmlab].azureConfiguration, selected by vendorId, never from reference offers at runtime. The copy/version-plan-only azure-draft update preserves existing contacts. planConfiguration.markets is required only when an updated draft has no plans and needs new release plans; existing plan markets are preserved.",
     "Copy follows the finalized list-sample.md. Production readiness, monthly rebuilds, five-business-day security fixes, HTTPS setup, backups, rollback, database isolation, SSH configuration and free 24/7 support require per-image and service verification before publication; draft copy is not verification.",
     "The configured OS release, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Related catalog apps are not proof of bundled components. Verify database support, initialization behavior, volume names and Console independence for each app; not all software uses a database or a volume named {catalog.id}_data.",
     "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. azure-draft update renders one plan per explicit non-commercial version, excluding latest, with the same two-component display version as the short description. Version tags are never rejected for shape: leading v and non-meaningful suffixes are removed, and colliding labels keep the original tag or full version so plan names stay distinct. complete bootstraps the first rendered standard plan. Technical configuration is unchanged; SSH text does not establish port 22 access.",

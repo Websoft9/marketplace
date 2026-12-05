@@ -138,8 +138,9 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                 self.assertIn(mode, (root / "summary.md").read_text())
 
     def test_shared_approval_artifacts_and_lock_are_not_split_by_mode(self):
-        self.assertIn("group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.appid }}", self.text)
+        self.assertIn("group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.cloud == 'azure-vmlab' && 'publisher' || inputs.appid }}", self.text)
         self.assertIn("cancel-in-progress: false", self.text)
+        self.assertIn("queue: max", self.text)
         self.assertIn("needs: plan", self.text)
         self.assertIn("name: ${{ inputs.cloud }}-marketplace-production", self.text)
         self.assertEqual(self.text.count("name: offer-plan-${{ inputs.cloud }}-${{ inputs.appid }}-${{ github.run_id }}"), 2)
@@ -198,6 +199,9 @@ class ApplyWorkflowInputTests(unittest.TestCase):
         self.assertIn('--approve-plan-hash "$plan_hash"', script)
         self.assertIn('--product-catalog /tmp/opencode/offer-run/product-identities.json', script)
         self.assertIn('"$GITHUB_RUN_ATTEMPT" != "1"', script)
+        self.assertIn("--github-state", script)
+        self.assertIn("mk offer azure-update status", script)
+        self.assertIn("AZURE_VMLAB_STATE_BRANCH:", self.text)
         self.assertIn("if: always() && inputs.cloud == 'azure-vmlab'", self.text)
 
     def test_azure_non_auto_label_is_rejected_before_cloud_access(self):

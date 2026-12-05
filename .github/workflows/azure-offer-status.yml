@@ -1,0 +1,59 @@
+name: Azure Offer Status
+on:
+  workflow_dispatch:
+    inputs:
+      offer_id:
+        description: "VMLab Offer ID to verify"
+        required: true
+        type: string
+      plan_hash:
+        description: "Reviewed plan hash from the submission receipt"
+        required: true
+        type: string
+      job_id:
+        description: "Optional: manually inspected configure job ID for an unknown outcome"
+        required: false
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: marketplace-offer-apply-azure-vmlab-publisher
+  cancel-in-progress: false
+  queue: max
+jobs:
+  verify:
+    if: github.repository == 'Websoft9/marketplace' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: azure-vmlab-marketplace-production
+    env:
+      OFFER_ID: ${{ inputs.offer_id }}
+      PLAN_HASH: ${{ inputs.plan_hash }}
+      JOB_ID: ${{ inputs.job_id }}
+      GITHUB_TOKEN: ${{ github.token }}
+      AZURE_VMLAB_STATE_BRANCH: ${{ vars.AZURE_VMLAB_STATE_BRANCH || 'marketplace-azure-state' }}
+      AZURE_VMLAB_TENANT_ID: ${{ vars.AZURE_VMLAB_TENANT_ID || secrets.AZURE_VMLAB_TENANT_ID }}
+      AZURE_VMLAB_CLIENT_ID: ${{ vars.AZURE_VMLAB_CLIENT_ID || secrets.AZURE_VMLAB_CLIENT_ID }}
+      AZURE_VMLAB_CLIENT_SECRET: ${{ secrets.AZURE_VMLAB_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check .
+      - name: Verify or reconcile (no marketplace writes)
+        run: |
+          mkdir -p /tmp/opencode/offer-status
+          args=()
+          if [[ -n "$JOB_ID" ]]; then
+            args+=("--job-id=$JOB_ID")
+          fi
+          mk offer azure-update state-status \
+            --offer-id "$OFFER_ID" --plan-hash "$PLAN_HASH" "${args[@]}" \
+            --output /tmp/opencode/offer-status/azure-status.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: azure-status-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/opencode/offer-status/azure-status.json
+          if-no-files-found: warn

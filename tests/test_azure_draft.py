@@ -26,6 +26,21 @@ ITEM = {"id": "activepieces", "trademark": "Activepieces",
 
 
 class AzureDraftTests(unittest.TestCase):
+    def test_optional_null_arrays_and_reviewed_ffmpeg_fallback(self):
+        item = {"id": "ffmpeg", "trademark": "FFmpeg", "overview": None, "summary": None,
+                "useCases": None, "relatedApps": None}
+        payload = service.build(item, "test1234")
+        self.assertIn("multimedia framework", payload["resources"][1]["description"])
+        item["overview"] = "Explicit catalog overview."
+        payload = service.build(item, "test1234")
+        self.assertIn("Explicit catalog overview", payload["resources"][1]["description"])
+        self.assertNotIn("multimedia framework", payload["resources"][1]["description"])
+        item["useCases"] = "not-an-array"
+        with self.assertRaisesRegex(ValueError, "usecases"):
+            service.build(item, "test1234")
+        with self.assertRaisesRegex(ValueError, "overview"):
+            service.build({"id": "unknown", "trademark": "Unknown", "overview": None}, "test1234")
+
     def setUp(self):
         self.payload = service.build(ITEM, "ap7k3m9x")
 
@@ -233,7 +248,8 @@ class AzureDraftTests(unittest.TestCase):
         opener.return_value.open.side_effect = urllib.error.HTTPError(
             "https://graph.microsoft.com", 503, "secret-token", {}, io.BytesIO(b"private response"))
         with self.assertRaises(ValueError) as caught:
-            service.post_configure(self.payload, "secret-token")
+            with mock.patch("cli.azure_draft_setup.validate_current_schemas"):
+                service.post_configure(self.payload, "secret-token")
         self.assertNotIn("secret-token", str(caught.exception))
         self.assertNotIn("private response", str(caught.exception))
         self.assertEqual(opener.return_value.open.call_count, 1)

@@ -36,6 +36,10 @@ refresh all non-plan template configuration in either update type, never write a
 suggested plan `name`, `summary`, `description` in the summary. Label must remain
 Auto. Both branches retain artifacts and protected Environment approval. Azure
 saves Partner Center draft configuration only, without automatic publication.
+Azure runs are serialized publisher-wide and require a pre-initialized dedicated
+state branch before apply. The status workflow shares that concurrency group and
+verifies job/field results without publishing. AWS resolution and ChangeSet behavior
+remain unchanged; the shared workflow queue retains multiple pending runs.
 See [azure-offer-update.md](azure-offer-update.md) for the complete Azure contract,
 credentials, redaction and recovery rules. The remaining section describes AWS.
 

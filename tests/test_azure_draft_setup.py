@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import base64
 import hashlib
 import io
 import json
@@ -11,7 +12,7 @@ from unittest import mock
 
 from click.testing import CliRunner
 
-from cli import azure_draft, azure_draft_setup as setup, azure_draft_update
+from cli import azure_draft, azure_draft_setup as setup, azure_draft_update, azure_leads
 from cli.cli import cli
 from cli.commands import azure_draft as commands
 from cli.offer import read_json
@@ -21,6 +22,9 @@ PRODUCT = "product/11111111-1111-1111-1111-111111111111"
 SUBSCRIPTION = "22222222-2222-2222-2222-222222222222"
 JOB = "33333333-3333-3333-3333-333333333333"
 CONTACT = {"name": "Example Team", "email": "example@example.com", "phone": "1234567890"}
+LEAD_CONNECTION = ("DefaultEndpointsProtocol=https;AccountName=vmlabdata;AccountKey="
+                   + base64.b64encode(b"fixture-only-storage-key".ljust(64, b"x")).decode()
+                   + ";EndpointSuffix=core.windows.net")
 
 
 def target_tree():
@@ -40,6 +44,9 @@ def target_tree():
 
 class AzureDraftSetupTests(unittest.TestCase):
     def setUp(self):
+        connection = mock.patch.object(azure_leads, "connection", return_value=(LEAD_CONNECTION, {"storageAccountName": "vmlabdata"}))
+        connection.start()
+        self.addCleanup(connection.stop)
         self.target = target_tree()
         self.settings = read_json(azure_draft.TEMPLATE)["draftSetup"]
         rendered = azure_draft_update.render_plans({"id": "activepieces", "trademark": "Activepieces",
@@ -47,7 +54,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         self.settings["plan"] = {"id": "standard", **{field: rendered[field] for field in azure_draft.PLAN_FIELDS}}
         self.contacts = {field: copy.deepcopy(CONTACT) for field in ("supportContact", "engineeringContact")}
         self.audience = {"type": "subscription", "id": SUBSCRIPTION, "label": "VMLab"}
-        self.payload = setup.build(self.target, self.contacts, self.audience, self.settings)
+        self.payload = setup.build(self.target, self.contacts, self.audience, self.settings, LEAD_CONNECTION)
 
     def references(self):
         reference = target_tree()
@@ -58,7 +65,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         return [copy.deepcopy(reference) for _ in range(3)]
 
     def test_authorized_scope_and_preserved_copy(self):
-        self.assertEqual(len(self.payload["resources"]), 8)
+        self.assertEqual(len(self.payload["resources"]), 11)
         prop, listing, availability, plan, plan_listing = self.payload["resources"][:5]
         self.assertEqual(prop["termsConditions"], "standardMicrosoft")
         self.assertEqual(prop["customAmendments"], [])
@@ -67,7 +74,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         self.assertEqual(availability["previewAudiences"], [self.audience])
         self.assertEqual(plan["identity"], {"externalId": "standard"})
         self.assertEqual(plan_listing["name"], "Activepieces 0.92 on Ubuntu 26.04 LTS")
-        self.assertEqual([r["url"] for r in self.payload["resources"][5:]], [setup.LOGO_URL] * 3)
+        self.assertEqual([r["url"] for r in self.payload["resources"][5:8]], [setup.LOGO_URL] * 3)
 
     def test_reference_consensus_and_one_vmlab_subscription(self):
         refs = self.references()
@@ -148,7 +155,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         for call in request.call_args_list:
             self.assertNotIn("token", call.kwargs)
 
-    @mock.patch.object(setup.azure, "_pages", return_value=[{"target": {"targetType": "live"}}])
+    @mock.patch.object(setup.azure, "_pages", return_value=[{"target": {"targetType": "live"}, "status": "completed", "result": "succeeded"}])
     @mock.patch.object(setup.azure, "_live_product", return_value=object())
     @mock.patch.object(setup.azure, "_public_codes")
     @mock.patch.object(setup.azure, "_seller_products")
@@ -185,7 +192,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         saved = copy.deepcopy(self.payload["resources"])
         saved[3]["id"] = "plan/" + PRODUCT.split("/", 1)[1] + "/44444444-4444-4444-4444-444444444444"
         get_tree.return_value = {"root": PRODUCT, "target": {"targetType": "draft"}, "resources": saved}
-        for row in saved[5:]:
+        for row in saved[5:8]:
             row["friendlyName"] = row["fileName"]
         result = setup.verify(JOB, PRODUCT, setup.verification_expectations(self.payload), "token")
         self.assertTrue(result["setupVerified"])
@@ -200,8 +207,10 @@ class AzureDraftSetupTests(unittest.TestCase):
     @mock.patch.object(setup, "post", return_value={"jobId": JOB, "jobStatus": "running", "jobResult": "pending"})
     def test_cli_stores_only_sanitized_receipt(self, post, prepare, token):
         prepare.return_value = (self.payload, {"platform": "azure-vmlab", "offerId": "ap7k3m9x", "productId": PRODUCT})
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)):
-            args = ["offer", "azure-draft", "complete", "--offer-id", "ap7k3m9x"]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(commands.catalog_data, "load_catalog", return_value=({}, {"activepieces": {"id": "activepieces"}})), \
+             mock.patch.object(commands.catalog_data, "load_versions", return_value={"activepieces": ["0.92.3"]}):
+            args = ["offer", "azure-draft", "complete", "--app", "activepieces", "--offer-id", "ap7k3m9x"]
             runner = CliRunner()
             result = runner.invoke(cli, args)
             self.assertEqual(result.exit_code, 0, result.output)
@@ -215,6 +224,23 @@ class AzureDraftSetupTests(unittest.TestCase):
             result = runner.invoke(cli, args + ["--submit"])
             self.assertNotEqual(result.exit_code, 0)
             self.assertEqual(post.call_count, 1)
+
+    def test_generic_setup_uses_local_vendor_metadata_without_reference_reads(self):
+        from cli import azure_offer_update as updates
+        tree = target_tree()
+        tree["resources"].append({"$schema": azure_draft.schema("product"), "id": PRODUCT,
+                                  "identity": {"externalId": "test1234"}, "type": "azureVirtualMachine", "alias": "Neo4j with Websoft9"})
+        item = {"id": "neo4j", "trademark": "Neo4j", "overview": "Graph database", "summary": "Graph database"}
+        with mock.patch.object(updates, "target", return_value=(tree, "draft", "test1234", {})), \
+             mock.patch.object(updates, "template_config", return_value=(self.contacts, self.audience, None)), \
+             mock.patch.object(setup, "reference_details") as references, \
+             mock.patch.object(setup, "fetch_logo", return_value={}):
+            payload, metadata = setup.prepare("test1234", "token", item=item, values=["5.26"])
+            references.assert_not_called()
+            self.assertEqual(metadata["app"], "neo4j")
+            self.assertIn("Neo4j", setup.resource(payload, "plan-listing")["name"])
+            self.assertTrue(setup.resource(payload, "commercial-marketplace-setup")["sellThroughMicrosoft"])
+
 
 
 if __name__ == "__main__":

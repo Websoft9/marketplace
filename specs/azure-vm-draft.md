@@ -4,8 +4,8 @@
 
 `mk offer azure-draft create` creates a **new** `azureVirtualMachine` product
 and an `azureVM`, `en-us` listing in the VMLab Partner Center account. The
-separate `complete` command adds approved setup fields to a never-published
-Activepieces draft. `configure-plan` then applies explicitly requested CSP,
+separate `complete --app <id>` command adds approved setup fields to a never-published
+application draft. `configure-plan` then applies explicitly requested CSP,
 price, trial, reservation and technical settings. All use Product Ingestion
 API version `2026-11-01` and never publish: no submission or lifecycle resources
 are sent. None uploads VM images or adds image versions. A saved draft is not
@@ -69,7 +69,10 @@ Application facts default to the published catalog URL from
 `config/sources.json`; this does not change the temporary Contentful catalog.
 `--catalog` can select a local catalog. The title is application-neutral.
 Required source fields are
-`id`, `trademark`, `summary` and `overview`.
+`id`, `trademark` and `overview`; `summary` is required only when used by the template.
+Optional null use-case/related-app arrays are absent rather than malformed arrays.
+The source-backed `azure-catalog-fallbacks.json` supplies FFmpeg's overview only when
+missing and never overrides explicit catalog content. No Contentful write occurs.
 
 OS copy is authored once in the template's `os` data (`version: "26.04"`,
 `suffix: "LTS"`). The `os` namespace exposes `name`, `version`, `suffix` and
@@ -85,10 +88,11 @@ observed on live VMLab WordPress and Mattermost listings on 2026-11-27. Their
 URLs are recorded in the vendor profile and template. Source listings are not
 proof of a new offer's image, hardening, SLA or fees. Authored claims remain
 subject to the template's review notes. Private support/engineering contacts are
-omitted during initial creation rather than copied or invented. `complete`
-copies them only under the user's explicit request and keeps private data in
-memory; it never writes contact details or subscription IDs to repository or
-local payload files.
+omitted during initial creation rather than copied or invented. `complete` reads
+user-authored common contacts/CSP/preview audience from the VMLab profile's
+`azureConfiguration` in `vendor.json`. Raw configure payloads are not persisted;
+receipts use field hashes. The common metadata was explicitly seeded from neo4j
+on 2026-12-05; reference offers are not runtime metadata sources.
 
 ## Listing field contract
 
@@ -238,13 +242,13 @@ mk --env-file .secrets/azure-vmlab.env offer azure-draft create \
 mk --env-file .secrets/azure-vmlab.env offer azure-draft status \
   --offer-id ap7k3m9x
 
-# Read-only setup inspection (uses backend references; does not write remotely).
+# Read-only setup inspection (uses local metadata; does not write remotely).
 mk --env-file .secrets/azure-vmlab.env offer azure-draft complete \
-  --offer-id ap7k3m9x
+  --app activepieces --offer-id ap7k3m9x
 
 # Explicitly save approved setup fields in the existing draft.
 mk --env-file .secrets/azure-vmlab.env offer azure-draft complete \
-  --offer-id ap7k3m9x --submit
+  --app activepieces --offer-id ap7k3m9x --submit
 
 # Check completion and verify hashes of saved fields without exposing values.
 mk --env-file .secrets/azure-vmlab.env offer azure-draft complete-status \
@@ -295,18 +299,16 @@ server-generated durable product UUID.
 
 ## Approved draft setup
 
-`cli/azure_draft_setup.py` implements a separate closed eight-resource setup:
+`cli/azure_draft_setup.py` implements a separate closed eleven-resource setup:
 
 - `property`: `standardMicrosoft`, empty general/custom amendments and custom
   terms, **IT & Management Tools → Business Applications**. The category IDs
   are confirmed against VMLab Mattermost and the current Microsoft taxonomy;
   this category supports Azure portal discovery.
-- `listing`: preserve current public copy and add Partner support and
-  Engineering contacts from unanimous WordPress, Mattermost and MongoDB
-  references. Strip legacy phone punctuation without changing the digits to
-  meet current Partner Center formatting rules. Do not copy CSP contacts.
+- `listing`: preserve current public copy and add support, engineering and CSP
+  contacts/marketing URL from local `vendor.json`, never from reference offers.
 - `price-and-availability-offer`: exactly one `subscription` preview audience,
-  selected by its VMLab label and identical ID across all three references.
+  authored as one labelled subscription in local vendor configuration.
   This is **Preview Audience**, not plan private audiences. No private-audience
   synchronization resource is permitted.
 - `plan`: one `standard` plan, alias rendered from the first eligible application
@@ -316,12 +318,19 @@ server-generated durable product UUID.
 - Three `listing-asset` resources: Large, Medium and Small logo slots use the
   authorized `https://libs.websoft9.com/marketplace/azure/vmlab-logo.png` source.
   Product Ingestion ingests the source PNG; no external token is forwarded.
+- `commercial-marketplace-setup` and `reseller`: apply the template's explicit
+  transactability and CSP/reseller policies, preserving other existing fields.
+- `requestPrivateOfferEnabled` defaults to true. `customer-leads` selects Azure
+  Table using `vmlabdata`/key1 metadata from the vendor profile. Completion fetches
+  the key through ARM using the existing VMLab service principal, never a stored
+  connection string. Required read/ListKeys permissions and masked-secret verification
+  are documented in [azure-offer-update.md](azure-offer-update.md#azure-table-leads-and-runtime-credentials).
+  Initial `create` still saves copy only and never persists a lead connection string.
 
-The template's `draftSetup` contains public configuration only. Support/engineering contact and
-subscription values are fetched fresh using isolated VMLab credentials, never
-stored in `vendor.json`. If reference values differ or there is no unique
-VMLab-labelled subscription, stop and request explicit user input. The target
-must be an Activepieces VM in the authenticated account with no prior preview
+The template's `draftSetup` contains configuration policy only. Contacts and the
+subscription are maintained in `vendors[id=vmlab].azureConfiguration`. Invalid or
+missing local metadata stops setup with a field-specific error. The target
+must match the explicit application in the authenticated account with no prior preview
 or live submissions and no existing plans. Setup cannot overwrite existing
 plans or edit previously published products.
 
@@ -335,8 +344,8 @@ Do not treat a running job as a completed upload or successful update.
 
 ## Explicit plan configuration
 
-`cli/azure_draft_plan.py` operates only on the single unpublished `standard`
-plan of the Activepieces draft, with no uploaded image versions. It preserves
+`cli/azure_draft_plan.py` operates on the single unpublished `standard`
+plan of the explicitly selected VM draft, with no uploaded image versions. It preserves
 existing contacts, markets, audience and public content, except for correcting
 the stale claim that the draft has no software price. Four resources are sent:
 English listing, plan pricing, technical configuration and plan listing.
@@ -351,6 +360,12 @@ backend fallback are used. Empty fields are allowed in staged vendor data but
 block CSP-consuming commands until confirmed values are supplied. Raw backend
 contact/audience data remains in memory. The supplied CSP email spelling is
 preserved, not automatically corrected.
+
+Authoring and validation now read the same current template settings; rate, trial,
+reservations, recommended sizes, ports and capabilities are not separately fixed
+in the validator. Replacement price copy and plan template copy use those settings.
+Initial creation also validates current public schemas before POST. Legacy write
+stages share an offer-scoped lock and check prior terminal job state before writing.
 
 The current, explicitly approved configuration is stored as public fields in
 the Azure template's `planConfiguration`:
