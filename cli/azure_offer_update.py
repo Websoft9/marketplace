@@ -6,7 +6,6 @@ import copy
 import html
 import json
 import re
-import urllib.parse
 
 from . import azure_draft as draft, azure_draft_plan as pricing, azure_draft_setup as setup
 from . import azure_draft_update as updates, azure_market as azure, offer_resolve
@@ -30,19 +29,16 @@ def offer_id(code):
 
 
 def publication_state(rows):
+    """Select write scope only; past request outcomes never gate an overwrite.
+
+    Any live/preview evidence selects the conservative non-plan scope, even if
+    that attempt failed or is pending. Only draft-only offers can write plans.
+    """
     targets = [row.get("target", {}).get("targetType") for row in rows]
     if any(target not in {"draft", "preview", "live"} for target in targets):
         raise ValueError("offer publication state is unknown")
-    live = [row for row in rows if row.get("target", {}).get("targetType") == "live"]
-    if live:
-        if (any(row.get("status") != "completed" or row.get("result") not in {"succeeded", "failed"} for row in live)
-                or not any(row.get("result") == "succeeded" for row in live)):
-            raise ValueError("live submission state is not confirmed")
+    if "live" in targets or "preview" in targets:
         return "published"
-    if "preview" in targets:
-        raise ValueError("preview-only offers are not supported; inspect Partner Center")
-    if not rows:
-        raise ValueError("offer submission evidence is missing")
     return "draft"
 
 
@@ -72,18 +68,10 @@ def target(code, token, timeout=60):
                                {"$version": azure.API_VERSION}, "value", "@nextLink",
                                timeout=timeout, token=token, context="Check offer publication state")
     state = publication_state(submissions)
-    if state == "published" and any(row.get("result") == "failed" for row in submissions
-                                    if row.get("target", {}).get("targetType") == "live"):
-        # Historical successes alone cannot establish the current live state.
-        live_tree = azure._request_json(azure.API_BASE + "/resource-tree/" + tree["root"] + "?" +
-                                       urllib.parse.urlencode(
-                                           {"targetType": "live", "$version": azure.API_VERSION}),
-                                       timeout=timeout, token=token, context="Confirm current live publication")
-        current = setup.resource(live_tree, "submission", target={"targetType": "live"})
-        if (live_tree.get("root") != tree["root"] or live_tree.get("target") != {"targetType": "live"}
-                or current.get("product") != tree["root"] or current.get("status") != "completed"
-                or current.get("result") != "succeeded" or current.get("lifecycleState") != "generallyAvailable"):
-            raise ValueError("current live publication is not confirmed")
+    # Public/current lifecycle evidence also forbids plan writes, including when
+    # the submission listing is empty. It is not a prior-request success gate.
+    if prefix + external in public or product.get("lifecycleState") in {"generallyAvailable", "deprecated", "deleted"}:
+        state = "published"
     return tree, state, external, seller
 
 
@@ -246,8 +234,7 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
             text = {key: rendered[key] for key in draft.PLAN_FIELDS}
             if index < len(existing):
                 plan = updates.clean(existing[index])
-                if plan.get("lifecycleState"):
-                    raise ValueError("draft plan lifecycle state requires manual review")
+                plan.pop("lifecycleState", None)
                 ref = plan["id"]
                 plan.update({"$schema": draft.schema("plan"), "alias": text["name"], "azureRegions": ["azureGlobal"]})
                 listing = edit(tree, "plan-listing", plan=ref, kind="azureVM-plan", languageId="en-us")
@@ -346,6 +333,60 @@ def source_hash(item, values, mode, identities):
                    "marketCatalog": read_json(MARKET_CATALOG)})
 
 
+def overwrite_hash(payload):
+    """Bind authored values, not old draft values, IDs or preserved fields.
+
+    Duplicate release copies in surplus plans do not change the approved values.
+    New resource IDs allocated by a previous save do not invalidate an overwrite.
+    """
+    template = read_json(draft.TEMPLATE)
+    fields = {
+        "product": {"alias"},
+        "listing": set(draft.LISTING_FIELDS) | {"generalLinks", "privacyPolicyLink", "globalSupportWebsite",
+                    "supportContact", "engineeringContact", "cloudSolutionProviderContact",
+                    "cloudSolutionProviderMarketingMaterials"},
+        "property": set(setup.legal_configuration(template)),
+        "price-and-availability-offer": {"previewAudiences"},
+        "reseller": set(template["resellConfiguration"]),
+        "commercial-marketplace-setup": set(setup.commercial_configuration(template)) | {"callToAction", "accessUrl"},
+        "customer-leads": {"leadDestination", "tableLeadConfiguration"},
+        "listing-asset": {"type", "url", "fileName", "friendlyName"},
+        "plan": {"alias", "azureRegions"},
+        "plan-listing": set(draft.PLAN_FIELDS),
+        "price-and-availability-plan": {"pricing", "trial", "softwareReservation"},
+        "virtual-machine-plan-technical-configuration": {
+            "operatingSystem", "recommendedVmSizes", "openPorts", "vmProperties", "skus"},
+    }
+    values = {digest({"resource": updates.kind(row), "fields": {
+        key: row.get(key) for key in fields[updates.kind(row)]}}) for row in payload["resources"]}
+    return digest(sorted(values))
+
+
+def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas=None,
+                  leads_connection=None, lead_metadata=None):
+    config, audience, markets = template_config(
+        need_markets=(state == "draft" and bool(updates.explicit_versions(values))
+                      and not any(updates.kind(row) == "plan" for row in tree["resources"])))
+    if leads_connection is None:
+        leads_connection, lead_metadata = azure_leads.connection(timeout)
+    payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection)
+    validate_scope(payload["resources"], state)
+    setup.validate_current_schemas(payload, timeout, documents=schemas if schemas is not None else {})
+    metadata = {"offerId": external, "productId": tree["root"], "publicationState": state,
+                "snapshotHash": updates.snapshot(tree), "payloadHash": digest(payload),
+                "overwriteHash": overwrite_hash(payload), "changes": changes(payload, tree),
+                "recommendedPlans": recommended if state == "published" else [],
+                **setup.fetch_logo(timeout), "customerLeads": lead_metadata}
+    return metadata, payload
+
+
+def validate_overwrite(reviewed, current):
+    """Approval permits draft drift, but never a different product/scope/content."""
+    for key in ("offerId", "productId", "publicationState", "overwriteHash", "logoSourceSha256"):
+        if reviewed.get(key) != current.get(key):
+            raise ValueError("offer identity, write scope or approved overwrite content changed; re-run plan and review")
+
+
 def prepare(item, values, identities, mode, token, code=None, timeout=60):
     targets = []
     payloads = []
@@ -356,23 +397,13 @@ def prepare(item, values, identities, mode, token, code=None, timeout=60):
         tree, state, external, _ = target(external, token, timeout)
         if not code and state != "published":
             raise ValueError("draft offers require an explicit offer id")
-        config, audience, markets = template_config(
-            need_markets=(state == "draft" and bool(updates.explicit_versions(values))
-                           and not any(updates.kind(row) == "plan" for row in tree["resources"])))
         if leads_connection is None:
             leads_connection, lead_metadata = azure_leads.connection(timeout)
-        payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection)
-        # Closed deterministic rendering plus current schemas; no lifecycle,
-        # submission, audience sync, VM image upload or published plan writes.
-        validate_scope(payload["resources"], state)
-        setup.validate_current_schemas(payload, timeout, documents=schemas)
-        logo_metadata = setup.fetch_logo(timeout)
-        targets.append({"offerId": external, "productId": tree["root"], "publicationState": state,
-                        "snapshotHash": updates.snapshot(tree), "payloadHash": digest(payload),
-                        "changes": changes(payload, tree), "recommendedPlans": recommended if state == "published" else [],
-                         **logo_metadata, "customerLeads": lead_metadata})
+        metadata, payload = prepare_offer(tree, state, external, item, values, mode, timeout, schemas,
+                                          leads_connection, lead_metadata)
+        targets.append(metadata)
         payloads.append(payload)
-    plan = {"schemaVersion": 1, "platform": draft.PLATFORM, "app": item["id"], "updateType": mode,
+    plan = {"schemaVersion": 2, "platform": draft.PLATFORM, "app": item["id"], "updateType": mode,
             "sourceHash": source_hash(item, values, mode, identities), "explicitCode": code,
             "targets": targets, "publicationRequested": False}
     plan["planHash"] = digest(plan)
@@ -381,7 +412,7 @@ def prepare(item, values, identities, mode, token, code=None, timeout=60):
 
 def validate_plan(plan, approved_hash, item, values, identities, mode):
     unhashed = {key: value for key, value in plan.items() if key != "planHash"}
-    if (plan.get("platform") != draft.PLATFORM or plan.get("schemaVersion") != 1
+    if (plan.get("platform") != draft.PLATFORM or plan.get("schemaVersion") != 2
             or not plan.get("targets") or plan.get("app") != item["id"] or plan.get("updateType") != mode
             or plan.get("planHash") != digest(unhashed) or plan["planHash"] != approved_hash
             or plan.get("sourceHash") != source_hash(item, values, mode, identities)):
@@ -431,7 +462,7 @@ def verify_record(record, token, timeout=60):
     if not azure._PRODUCT_ID.fullmatch(str(record.get("productId", ""))):
         raise ValueError("invalid update receipt product identity")
     if not record.get("jobId"):
-        raise ValueError("prior submission outcome unknown; reconcile its job ID in Partner Center before another write")
+        raise ValueError("request outcome unknown; inspect this receipt and reconcile its job ID in Partner Center")
     status = pricing.read_status(record["jobId"], token, timeout)
     result = {**record, **status, "resourceFieldsVerified": False,
               "jobValidationPassed": status.get("jobStatus") == "completed" and status.get("jobResult") == "succeeded"}
@@ -480,7 +511,8 @@ def verify_record(record, token, timeout=60):
 
 def markdown(plan):
     lines = ["## Azure VMLab Offer Update", "", f"Update type: {plan['updateType']}",
-             "", "Saves Partner Center draft configuration only; no publication or VM image upload.",
+              "", "Saves Partner Center draft configuration only; no publication or VM image upload.",
+              "Each execution independently overwrites template-owned fields; old receipts and unpublished draft copy do not block updates.",
              f"Plan hash: `{plan['planHash']}`", ""]
     for target_row in plan["targets"]:
         lines += [f"### {target_row['offerId']} ({target_row['publicationState']})", ""]

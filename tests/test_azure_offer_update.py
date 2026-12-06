@@ -225,13 +225,15 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 self.assertNotIn(LEAD_CONNECTION, text)
                 self.assertIn("private values redacted", text)
 
-    def test_publication_evidence_fails_closed_and_existing_ids_are_supported(self):
+    def test_publication_evidence_selects_scope_not_history_gates(self):
         self.assertEqual(service.publication_state([{"target": {"targetType": "draft"}}]), "draft")
         self.assertEqual(service.publication_state([{"target": {"targetType": "live"}, "status": "completed", "result": "succeeded"}]), "published")
-        for rows in ([], [{"target": {}}], [{"target": {"targetType": "preview"}}],
-                     [{"target": {"targetType": "live"}, "status": "running"}]):
-            with self.assertRaises(ValueError):
-                service.publication_state(rows)
+        self.assertEqual(service.publication_state([]), "draft")
+        for target in ("preview", "live"):
+            for status in ("running", "failed", "unknown"):
+                self.assertEqual(service.publication_state([{"target": {"targetType": target}, "status": status}]), "published")
+        with self.assertRaises(ValueError):
+            service.publication_state([{"target": {}}])
         prefix = service.azure.supplier("azure-vmlab")[0]
         self.assertEqual(service.offer_id(prefix + ".wordpress"), "wordpress")
         for code in ("foreign.test1234", "../escape", "app one", "test1234,other123"):
@@ -309,7 +311,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
             args = ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
                     "--plan", str(plan_path), "--approve-plan-hash", plan["planHash"], "--output", str(output)]
             def submit(payload, token):
-                intent = json.loads(output.read_text())
+                intent = json.loads(Path(args[-1]).read_text())
                 self.assertEqual(intent["targets"][0]["requestState"], "prepared-outcome-unknown")
                 self.assertEqual({service.updates.kind(row) for row in payload["resources"]}, service.OFFER_RESOURCES)
                 return {"jobId": JOB, "jobStatus": "running", "jobResult": "pending"}
@@ -319,30 +321,35 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(json.loads(output.read_text())["status"], "SUBMITTED")
             self.assertNotIn("secret-token", output.read_text())
             self.assertNotIn(CONTACT["email"], output.read_text())
-            # A different output path must not bypass the plan's submission ledger.
+            # A new execution may overwrite the same approved content, even with
+            # the same receipt path. No cross-execution ledger is written.
+            result = CliRunner().invoke(cli, args)
+            self.assertEqual(result.exit_code, 0, result.output)
             args[-1] = str(Path(tmp) / "another.json")
             result = CliRunner().invoke(cli, args)
-            self.assertNotEqual(result.exit_code, 0)
-            self.assertIn("submission intent", result.output)
-            post.assert_called_once()
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(post.call_count, 3)
+            self.assertFalse(list((Path(tmp) / "data/.work/azure-vmlab").glob("*-action-*.json")))
 
-    def test_cli_stale_plan_never_posts(self):
+    def test_cli_draft_snapshot_drift_does_not_block_overwrite(self):
         plan, payloads = self.prepared()
         fresh = copy.deepcopy(plan)
         fresh["targets"][0]["snapshotHash"] = "changed"
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
              mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
-             mock.patch.object(service.azure, "_access_token", return_value="secret-token"), \
-             mock.patch.object(service, "prepare", return_value=(fresh, payloads)), \
-             mock.patch.object(draft, "_post_validated") as post:
+              mock.patch.object(service.azure, "_access_token", return_value="secret-token"), \
+              mock.patch.object(service, "prepare", return_value=(fresh, payloads)), \
+              mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+              mock.patch.object(service, "prepare_offer", return_value=(fresh["targets"][0], payloads[0])) as rebuild, \
+              mock.patch.object(draft, "_post_validated", return_value={"jobId": JOB}) as post:
             path = Path(tmp) / "plan.json"
             path.write_text(json.dumps(plan))
             result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
                                              "--plan", str(path), "--approve-plan-hash", plan["planHash"],
                                              "--output", str(Path(tmp) / "receipt.json")])
-            self.assertNotEqual(result.exit_code, 0)
-            self.assertIn("changed since review", result.output)
-            post.assert_not_called()
+            self.assertEqual(result.exit_code, 0, result.output)
+            rebuild.assert_called_once()
+            post.assert_called_once_with(payloads[0], "secret-token")
 
     def test_target_rejects_unknown_missing_or_foreign_identity_without_writes(self):
         prefix = service.azure.supplier("azure-vmlab")[0] + "."
@@ -358,6 +365,22 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.tree["resources"][0]["product"] = "product/99999999-9999-9999-9999-999999999999"
             with self.assertRaisesRegex(ValueError, "ownership"):
                 service.target("test1234", "token")
+
+    def test_public_or_current_lifecycle_evidence_forbids_plans_with_empty_submissions(self):
+        prefix = service.azure.supplier("azure-vmlab")[0] + "."
+        for lifecycle in (None, "generallyAvailable"):
+            tree = copy.deepcopy(self.tree)
+            if lifecycle:
+                setup.resource(tree, "product")["lifecycleState"] = lifecycle
+            public = {prefix + ("wordpress" if lifecycle else "test1234")}
+            with self.subTest(lifecycle=lifecycle), \
+                 mock.patch.object(service.azure, "_seller_products", return_value={
+                     prefix + "test1234": {"id": PRODUCT}, prefix + "wordpress": {"id": PRODUCT}}), \
+                 mock.patch.object(service.azure, "_public_codes", return_value=public), \
+                 mock.patch.object(service.azure, "_live_product", return_value=object()), \
+                 mock.patch.object(setup, "get_tree", return_value=tree), \
+                 mock.patch.object(service.azure, "_pages", return_value=[]):
+                self.assertEqual(service.target("test1234", "token")[1], "published")
 
     def configured_template(self):
         template = read_json(draft.TEMPLATE)
@@ -588,48 +611,47 @@ class AzureOfferUpdateTests(unittest.TestCase):
         actual = next(row for row in changes if row["resource"] == "property")
         self.assertTrue(all(actual["fields"][field]["private"] for field in fields))
 
-    def test_historical_live_failures_require_current_live_corroboration(self):
+    def test_historical_live_failures_or_pending_requests_do_not_gate_offer_refresh(self):
         history = [{"target": {"targetType": "live"}, "status": "completed", "result": result}
                    for result in ("failed", "succeeded")]
         self.assertEqual(service.publication_state(history), "published")
         prefix = service.azure.supplier("azure-vmlab")[0] + "."
-        live_tree = {"root": PRODUCT, "target": {"targetType": "live"}, "resources": [
-            {"$schema": draft.schema("submission"), "product": PRODUCT, "target": {"targetType": "live"},
-             "status": "completed", "result": "succeeded", "lifecycleState": "generallyAvailable"}]}
+        history.append({"target": {"targetType": "live"}, "status": "running"})
         with mock.patch.object(service.azure, "_seller_products", return_value={prefix + "test1234": {"id": PRODUCT}}), \
              mock.patch.object(service.azure, "_public_codes", return_value={prefix + "test1234"}), \
              mock.patch.object(service.azure, "_live_product", return_value=object()), \
              mock.patch.object(setup, "get_tree", return_value=self.tree), \
              mock.patch.object(service.azure, "_pages", return_value=history), \
-             mock.patch.object(service.azure, "_request_json", return_value=live_tree):
+              mock.patch.object(service.azure, "_request_json") as live_query:
             self.assertEqual(service.target("test1234", "token")[1], "published")
-            live_tree["resources"][0]["result"] = "failed"
-            with self.assertRaisesRegex(ValueError, "current live"):
-                service.target("test1234", "token")
-        history.append({"target": {"targetType": "live"}, "status": "running"})
-        with self.assertRaisesRegex(ValueError, "not confirmed"):
-            service.publication_state(history)
+            live_query.assert_not_called()
 
-    def test_unknown_prior_request_blocks_different_plan_hash(self):
+    def test_old_local_receipts_even_corrupt_unknown_history_are_ignored(self):
         plan, payloads = self.prepared()
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
              mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
-             mock.patch.object(service.azure, "_access_token", return_value="token"), \
-             mock.patch.object(service, "prepare", return_value=(plan, payloads)), \
-             mock.patch.object(draft, "_post_validated") as post:
+              mock.patch.object(service.azure, "_access_token", return_value="token"), \
+              mock.patch.object(service, "prepare", return_value=(plan, payloads)), \
+              mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+              mock.patch.object(service, "verify_record") as verify, \
+              mock.patch.object(draft, "_post_validated", return_value={"jobId": JOB}) as post:
             directory = Path(tmp) / "data/.work/azure-vmlab"
             directory.mkdir(parents=True)
             old = {"offerId": "test1234", "productId": PRODUCT, "planHash": "b" * 64,
                    "requestState": "prepared-outcome-unknown"}
             (directory / ("test1234-action-" + "b" * 64 + ".json")).write_text(json.dumps(old))
+            (directory / ("test1234-action-" + plan["planHash"] + ".json")).write_text("invalid old JSON")
+            for stage in ("receipt", "setup-receipt", "plan-receipt", "refinement-receipt"):
+                (directory / f"test1234-{stage}.json").write_text("invalid old JSON")
+            (directory / ("test1234-update-" + "c" * 32 + ".json")).write_text("invalid old JSON")
             path = Path(tmp) / "plan.json"
             path.write_text(json.dumps(plan))
             result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
                                              "--plan", str(path), "--approve-plan-hash", plan["planHash"],
                                              "--output", str(Path(tmp) / "receipt.json")])
-            self.assertNotEqual(result.exit_code, 0)
-            self.assertIn("outcome unknown", result.output)
-            post.assert_not_called()
+            self.assertEqual(result.exit_code, 0, result.output)
+            post.assert_called_once()
+            verify.assert_not_called()
 
     def test_receipt_verify_reports_job_and_fields_separately_and_preserves_plans(self):
         payload, _ = self.build("published")
@@ -649,29 +671,29 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertIn("plan.preserved-resource", status["fieldMismatches"])
         self.assertNotIn(CONTACT["email"], json.dumps(expectations))
 
-    def test_remote_submission_intent_is_saved_before_post(self):
+    def test_actions_apply_never_reads_or_writes_state_branch(self):
         plan, payloads = self.prepared()
-        remote = mock.Mock()
-        remote.load.return_value = {}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+              mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "true", "GITHUB_RUN_ATTEMPT": "2"}), \
              mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
              mock.patch.object(service.azure, "_access_token", return_value="token"), \
              mock.patch.object(service, "prepare", return_value=(plan, payloads)), \
              mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
-             mock.patch.object(commands.azure_submission_state, "GitHubState", return_value=remote), \
+              mock.patch.object(commands.azure_submission_state, "GitHubState", side_effect=ValueError("state unavailable")) as remote, \
              mock.patch.object(draft, "_post_validated") as post:
             def submit(*args):
-                self.assertEqual(remote.save.call_count, 1)
-                self.assertEqual(remote.save.call_args.args[1]["requestState"], "prepared-outcome-unknown")
+                remote.assert_not_called()
+                self.assertEqual(json.loads((Path(tmp) / "receipt.json").read_text())["targets"][0]["requestState"],
+                                 "prepared-outcome-unknown")
                 return {"jobId": JOB, "jobStatus": "running", "jobResult": "pending"}
             post.side_effect = submit
             path = Path(tmp) / "plan.json"
             path.write_text(json.dumps(plan))
             result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
-                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"], "--github-state",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"],
                                              "--output", str(Path(tmp) / "receipt.json")])
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertEqual(remote.save.call_count, 2)
+            remote.assert_not_called()
 
     def test_commercial_setup_policy_is_submitted_and_missing_policy_blocks(self):
         setup.resource(self.tree, "commercial-marketplace-setup").update(
@@ -684,26 +706,23 @@ class AzureOfferUpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing commercial"):
                 self.build("published")
 
-    def test_fresh_runner_cannot_bypass_durable_unknown_history(self):
+    def test_changed_approved_content_still_blocks_without_history(self):
         plan, payloads = self.prepared()
-        remote = mock.Mock()
-        remote.load.return_value = {"test1234": [{"offerId": "test1234", "productId": PRODUCT,
-                                                "planHash": "b" * 64, "requestState": "prepared-outcome-unknown"}]}
+        fresh = copy.deepcopy(plan)
+        fresh["targets"][0]["overwriteHash"] = "changed"
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
              mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
              mock.patch.object(service.azure, "_access_token", return_value="token"), \
-             mock.patch.object(service, "prepare", return_value=(plan, payloads)), \
-             mock.patch.object(commands.azure_submission_state, "GitHubState", return_value=remote), \
+              mock.patch.object(service, "prepare", return_value=(fresh, payloads)), \
              mock.patch.object(draft, "_post_validated") as post:
             path = Path(tmp) / "plan.json"
             path.write_text(json.dumps(plan))
             result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
-                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"], "--github-state",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"],
                                              "--output", str(Path(tmp) / "receipt.json")])
             self.assertNotEqual(result.exit_code, 0)
-            self.assertIn("outcome unknown", result.output)
+            self.assertIn("approved overwrite content changed", result.output)
             post.assert_not_called()
-            remote.save.assert_not_called()
 
     def test_status_supports_legacy_offer_ids_and_terminal_failure_is_not_success(self):
         record = {"offerId": "graylog", "productId": PRODUCT, "planHash": "a" * 64,
@@ -776,6 +795,96 @@ class AzureOfferUpdateTests(unittest.TestCase):
         self.assertNotEqual(first["planHash"], second["planHash"])
         self.assertNotEqual(first["targets"][0]["payloadHash"], second["targets"][0]["payloadHash"])
         self.assertNotIn(rotated, json.dumps(second))
+
+    def test_overwrite_hash_ignores_old_copy_ids_preserved_fields_and_surplus_plans(self):
+        original, _ = self.build()
+        setup.resource(self.tree, "listing")["title"] = "Different unpublished copy"
+        setup.resource(self.tree, "listing")["unmanagedSetting"] = "latest preserved value"
+        setup.resource(self.tree, "plan")["lifecycleState"] = "draft"
+        changed, _ = self.build()
+        self.assertNotEqual(digest(original), digest(changed))
+        self.assertEqual(service.overwrite_hash(original), service.overwrite_hash(changed))
+        self.assertNotIn("lifecycleState", setup.resource(changed, "plan", identity={"externalId": "standard"}))
+        duplicate = copy.deepcopy(setup.resource(changed, "plan-listing", plan=PLAN))
+        duplicate["id"] = "new-resource-id"
+        duplicate["plan"] = "new-plan-id"
+        changed["resources"].append(duplicate)
+        self.assertEqual(service.overwrite_hash(original), service.overwrite_hash(changed))
+        duplicate["name"] = "Unexpected authored value"
+        self.assertNotEqual(service.overwrite_hash(original), service.overwrite_hash(changed))
+
+    def test_apply_rebuilds_latest_draft_without_replaying_old_preserved_fields(self):
+        plan, _ = self.prepared()
+        latest = copy.deepcopy(self.tree)
+        listing = setup.resource(latest, "listing")
+        listing.update({"title": "Unpublished manual copy", "unmanagedSetting": "keep latest"})
+        latest_plans = [copy.deepcopy(row) for row in latest["resources"]
+                        if service.updates.kind(row) in service.PLAN_RESOURCES]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service, "resolve", return_value=["test1234"]), \
+             mock.patch.object(service, "target", side_effect=[(self.tree, "published", "test1234", {}),
+                                                              (latest, "published", "test1234", {})]), \
+             mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)), \
+             mock.patch.object(setup, "validate_current_schemas"), mock.patch.object(setup, "fetch_logo", return_value={}), \
+             mock.patch.object(draft, "_post_validated", return_value={"jobId": JOB}) as post:
+            path, output = Path(tmp) / "plan.json", Path(tmp) / "receipt.json"
+            path.write_text(json.dumps(plan))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"], "--output", str(output)])
+            self.assertEqual(result.exit_code, 0, result.output)
+            payload = post.call_args.args[0]
+            self.assertNotEqual(setup.resource(payload, "listing")["title"], "Unpublished manual copy")
+            self.assertEqual(setup.resource(payload, "listing")["unmanagedSetting"], "keep latest")
+            self.assertFalse({service.updates.kind(row) for row in payload["resources"]} & service.PLAN_RESOURCES)
+            self.assertEqual([row for row in latest["resources"] if service.updates.kind(row) in service.PLAN_RESOURCES], latest_plans)
+            self.assertEqual(json.loads(output.read_text())["targets"][0]["payloadHash"], digest(payload))
+
+    def test_identity_scope_and_logo_changes_still_require_review(self):
+        plan, _ = self.prepared()
+        reviewed = plan["targets"][0]
+        for key, value in (("offerId", "other123"), ("productId", "product/other"),
+                           ("publicationState", "draft"), ("logoSourceSha256", "changed-logo")):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "changed"):
+                service.validate_overwrite(reviewed, {**reviewed, key: value})
+
+    def test_status_wait_verifies_current_execution_without_state(self):
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64}
+        for completes in (True, False):
+            with self.subTest(completes=completes), tempfile.TemporaryDirectory() as tmp, \
+                 mock.patch.object(service.azure, "_access_token", return_value="token"), \
+                 mock.patch.object(commands.time, "sleep") as sleep, \
+                 mock.patch.object(commands.time, "monotonic", **({"return_value": 0} if completes else
+                                                               {"side_effect": [0, 0, 0, 1]})), \
+                 mock.patch.object(commands.azure_submission_state, "GitHubState") as remote:
+                pending = {**record, "jobStatus": "running", "jobResult": "pending"}
+                verified = {**record, "jobStatus": "completed", "jobResult": "succeeded",
+                            "resourceFieldsVerified": True, "jobValidationPassed": True}
+                with mock.patch.object(service, "verify_record", side_effect=[pending, verified] if completes else [pending]) as verify:
+                    path = Path(tmp) / "receipt.json"
+                    path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+                    result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path), "--wait-seconds", "1"])
+                    self.assertEqual(result.exit_code, 0 if completes else 1, result.output)
+                    self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED" if completes else "PENDING")
+                    self.assertEqual(verify.call_count, 2 if completes else 1)
+                    sleep.assert_called_once()
+                    remote.assert_not_called()
+
+    def test_status_wait_allows_successful_job_field_readback_to_catch_up(self):
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64,
+                  "jobStatus": "completed", "jobResult": "succeeded", "jobValidationPassed": True}
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(commands.time, "sleep") as sleep, mock.patch.object(commands.time, "monotonic", return_value=0), \
+             mock.patch.object(service, "verify_record", side_effect=[{**record, "resourceFieldsVerified": False},
+                                                                    {**record, "resourceFieldsVerified": True}]):
+            path = Path(tmp) / "receipt.json"
+            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path), "--wait-seconds", "30"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED")
+            sleep.assert_called_once()
 
 
 if __name__ == "__main__":

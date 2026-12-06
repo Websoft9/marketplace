@@ -5,7 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import re
-import os
+import time
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -104,19 +104,22 @@ def report_command(input_path):
 @inputs
 @click.option("--plan", "plan_path", required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path))
 @click.option("--approve-plan-hash", required=True)
-@click.option("--output", required=True, type=click.Path(dir_okay=False, path_type=Path), help="Sanitized durable submission receipt.")
-@click.option("--github-state", is_flag=True, help="Use the pre-initialized durable state branch (required in Actions).")
-def apply_command(app, catalog, versions, product_catalog, update_type, plan_path, approve_plan_hash, output, github_state):
+@click.option("--output", required=True, type=click.Path(dir_okay=False, path_type=Path), help="Sanitized receipt for this execution.")
+def apply_command(app, catalog, versions, product_catalog, update_type, plan_path, approve_plan_hash, output):
     try:
-        if output.exists():
-            raise ValueError("apply receipt already exists; inspect its job IDs; never blindly replay a submission")
         item, values, identities = sources(app, catalog, versions, product_catalog)
         plan = json.loads(plan_path.read_text())
         service.validate_plan(plan, approve_plan_hash, item, values, identities, update_type)
-        if os.environ.get("GITHUB_ACTIONS") == "true" and not github_state:
-            raise ValueError("Actions Azure apply requires durable --github-state")
-        remote = azure_submission_state.GitHubState() if github_state else None
-        history = remote.load() if remote else {}
+        result = {"platform": "azure-vmlab", "app": app, "planHash": plan["planHash"],
+                  "publicationRequested": False, "status": "NOT_SUBMITTED", "targets": []}
+        previous = catalog_file.read_bytes(output)
+
+        def persist():
+            nonlocal previous
+            text = json.dumps(result, indent=2) + "\n"
+            catalog_file.replace(output, text, expected=previous)
+            previous = text.encode()
+
         token = azure_market._access_token(60, "azure-vmlab")
         with ExitStack() as stack:
             directory = ROOT / "data/.work/azure-vmlab"
@@ -128,59 +131,24 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     raise ValueError("another offer update is in progress") from None
-                ledger = directory / f"{external}-action-{plan['planHash']}.json"
-                if ledger.exists():
-                    raise ValueError("this reviewed plan already has submission intent; inspect its receipt before retrying")
-                records = list(history.get(external, []))
-                records += [json.loads(path.read_text()) for path in directory.glob(f"{external}-action-*.json")]
-                # Later acceptance/status records supersede the intent for the
-                # same request, but never supersede a different unknown request.
-                requests = {record.get("planHash", record.get("payloadHash")): record for record in records}
-                for record in requests.values():
-                    if record.get("planHash") == plan["planHash"]:
-                        raise ValueError("this reviewed plan already has durable submission intent; inspect status")
-                    if record.get("requestState") == "not-submitted":
-                        continue
-                    checked = service.verify_record(record, token)
-                    if checked.get("jobStatus") != "completed" or checked.get("jobResult") not in {"succeeded", "failed"}:
-                        raise ValueError("prior offer submission is still running; inspect status before another write")
-                for path in directory.glob(f"{external}-update-*.json"):
-                    if not re.fullmatch(re.escape(external) + r"-update-[0-9a-f]{32}\.json", path.name):
-                        continue
-                    record = json.loads(path.read_text())
-                    if not record.get("resourceFieldsVerified") and record.get("requestState") != "not-submitted":
-                        raise ValueError("unverified draft update receipt exists; inspect update-status before another write")
-                for stage in ("receipt", "setup-receipt", "plan-receipt", "refinement-receipt"):
-                    path = directory / f"{external}-{stage}.json"
-                    if not path.exists():
-                        continue
-                    record = json.loads(path.read_text())
-                    if not record.get("jobId"):
-                        raise ValueError("prior draft operation outcome unknown; inspect its receipt before another write")
-                    checked = service.pricing.read_status(record["jobId"], token)
-                    if checked.get("jobStatus") != "completed" or checked.get("jobResult") not in {"succeeded", "failed"}:
-                        raise ValueError("prior draft operation is still running; inspect status before another write")
+            persist()  # Replace an old output with this execution, before preparation.
             fresh, payloads = service.prepare(item, values, identities, update_type, token, plan.get("explicitCode"))
-            if fresh != plan:
-                raise ValueError(
-                    "offer state, configuration or target set changed since review; no write performed. "
-                    "Existing drafts are updated in place: re-run plan against the current draft and "
-                    "review the new plan hash before applying again")
-            result = {"platform": "azure-vmlab", "app": app, "planHash": plan["planHash"],
-                      "publicationRequested": False, "status": "PREPARED", "targets": []}
-            previous = None
-
-            def persist():
-                nonlocal previous
-                text = json.dumps(result, indent=2) + "\n"
-                catalog_file.replace(output, text, expected=previous)
-                previous = text.encode()
-
-            for target_row, payload in zip(plan["targets"], payloads):
+            if [row["offerId"] for row in fresh["targets"]] != [row["offerId"] for row in plan["targets"]]:
+                raise ValueError("offer target set changed since review; no write performed")
+            for reviewed, current in zip(plan["targets"], fresh["targets"]):
+                service.validate_overwrite(reviewed, current)
+            result["status"] = "PREPARED"
+            for reviewed, target_row, payload in zip(plan["targets"], fresh["targets"], payloads):
                 try:
                     tree, state, _, _ = service.target(target_row["offerId"], token)
-                    if state != target_row["publicationState"] or service.updates.snapshot(tree) != target_row["snapshotHash"]:
-                        raise ValueError("offer changed")
+                    if state != reviewed["publicationState"] or tree["root"] != reviewed["productId"]:
+                        raise ValueError("offer identity or write scope changed")
+                    if service.updates.snapshot(tree) != target_row["snapshotHash"]:
+                        # Draft drift is expected: rebuild over the latest resource
+                        # IDs/preserved fields, rather than replaying stale data.
+                        target_row, payload = service.prepare_offer(
+                            tree, state, reviewed["offerId"], item, values, update_type)
+                        service.validate_overwrite(reviewed, target_row)
                 except (ValueError, azure_market.InventoryError):
                     result["status"] = "PARTIAL" if result["targets"] else "NOT_SUBMITTED"
                     result["failedOfferId"] = target_row["offerId"]
@@ -195,24 +163,16 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                           "customerLeads": target_row.get("customerLeads"),
                           "requestState": "prepared-outcome-unknown"}
                 result["targets"].append(record)
-                persist()  # Crash/timeout recovery intent BEFORE a single non-retried POST.
-                ledger = directory / f"{target_row['offerId']}-action-{plan['planHash']}.json"
-                intent = json.dumps(record, indent=2) + "\n"
-                catalog_file.replace(ledger, intent, expected=None)
-                if remote:
-                    remote.save(record["offerId"], record)
+                persist()  # Current execution receipt, not a future execution gate.
                 try:
                     response = service.draft._post_validated(payload, token)
                 except ValueError:
                     result["status"] = "OUTCOME_UNKNOWN"
                     persist()
                     click.echo(json.dumps(result, indent=2))
-                    raise click.ClickException("configure outcome is uncertain; inspect Partner Center and the receipt before retrying") from None
+                    raise click.ClickException("configure outcome is uncertain; this execution is not confirmed; see its receipt") from None
                 record.update({**response, "requestState": "accepted"})
-                catalog_file.replace(ledger, json.dumps(record, indent=2) + "\n", expected=intent.encode())
                 persist()
-                if remote:
-                    remote.save(record["offerId"], record)
             result["status"] = "SUBMITTED"
             persist()
             click.echo(json.dumps(result, indent=2))
@@ -222,10 +182,12 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
 
 @azure_update_command.command("status")
 @click.option("--receipt", required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.option("--github-state", is_flag=True)
+@click.option("--github-state", is_flag=True, help="Legacy opt-in diagnostics for archived state-branch records only.")
 @click.option("--job-id", default=None, help="Reconcile one unknown target using its manually inspected configure job ID.")
 @click.option("--approve-plan-hash", default=None, help="Required when attaching a job ID to an unknown outcome.")
-def status_command(receipt, github_state, job_id, approve_plan_hash):
+@click.option("--wait-seconds", type=click.IntRange(0, 1200), default=0,
+              help="Bounded wait for this execution; pending at the deadline returns failure.")
+def status_command(receipt, github_state, job_id, approve_plan_hash, wait_seconds):
     """Read configure status and verify edited/preserved fields; never submit."""
     try:
         old = receipt.read_bytes()
@@ -241,6 +203,14 @@ def status_command(receipt, github_state, job_id, approve_plan_hash):
         if remote:
             remote.load()
         token = azure_market._access_token(60, "azure-vmlab")
+        deadline = time.monotonic() + wait_seconds
+
+        def needs_wait(checked):
+            fields_verified = checked.get("resourceFieldsVerified") or (
+                checked.get("nonSecretFieldsVerified") and checked.get("maskedSecretFields"))
+            return checked.get("jobStatus") != "completed" or (
+                checked.get("jobValidationPassed") and not fields_verified)
+
         records = []
         for record in result["targets"]:
             # v1 receipts stored planHash only on the envelope. They can still
@@ -260,10 +230,13 @@ def status_command(receipt, github_state, job_id, approve_plan_hash):
                     raise ValueError("reconciled job does not identify this product")
                 record = {**record, "jobId": job_id, "requestState": "accepted"}
             checked = service.verify_record(record, token)
+            while wait_seconds and needs_wait(checked) and time.monotonic() < deadline:
+                time.sleep(min(10, max(0, deadline - time.monotonic())))
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                checked = service.verify_record(record, token, timeout=min(60, remaining))
             records.append(checked)
-            ledger = ROOT / "data/.work/azure-vmlab" / f"{record['offerId']}-action-{record['planHash']}.json"
-            if ledger.exists():
-                catalog_file.replace(ledger, json.dumps(checked, indent=2) + "\n", expected=ledger.read_bytes())
             if remote:
                 remote.save(record["offerId"], checked)
         result["targets"] = records
@@ -280,7 +253,9 @@ def status_command(receipt, github_state, job_id, approve_plan_hash):
                                                     if key != "verificationExpectations"} for row in records]}, indent=2))
         if result["status"] == "REVIEW_REQUIRED":
             raise click.ClickException("configure completed but business validation or field verification failed; "
-                                       "inspect the receipt; do not blindly retry")
+                                        "inspect this execution's receipt")
+        if result["status"] == "PENDING" and wait_seconds:
+            raise click.ClickException("configure is still pending at the wait deadline; draft update is not confirmed")
     except (ValueError, OSError, azure_market.InventoryError) as error:
         raise click.ClickException(str(error)) from None
 
@@ -303,6 +278,6 @@ def state_status_command(offer_id, plan_hash, job_id, output):
         result = {"platform": "azure-vmlab", "planHash": plan_hash, "targets": [records[-1]], "publicationRequested": False}
         catalog_file.replace(output, json.dumps(result, indent=2) + "\n", expected=catalog_file.read_bytes(output))
         click.get_current_context().invoke(status_command, receipt=output, github_state=True,
-                                           job_id=job_id, approve_plan_hash=plan_hash)
+                                           job_id=job_id, approve_plan_hash=plan_hash, wait_seconds=0)
     except (ValueError, OSError, azure_market.InventoryError) as error:
         raise click.ClickException(str(error)) from None

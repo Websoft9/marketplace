@@ -17,13 +17,15 @@ publisher (`azure`) is not enabled for updates.
 - An explicit code is authoritative, as in AWS: it can reassign copy to the
   selected app, but cannot bypass authenticated seller ownership, VM identity,
   resource ownership or publication-state checks.
-- Successful live submission evidence selects the published branch. Completed
-  historical failures do not negate a success, but a mixed history requires fresh
-  authenticated current-live submission evidence (`generallyAvailable`, succeeded).
-  Any pending/unknown live attempt still stops the run. Draft-only
-  submissions select the full draft branch. Missing/unknown evidence, pending live
-  submissions and preview-only offers stop the run. Absence from the storefront
-  alone never proves that an offer is a draft.
+- Submission evidence is used **only to choose write scope**, not to manage prior
+  requests: any live or preview evidence selects the conservative non-plan branch,
+  regardless of pending/failed outcomes. The internal `published` scope label thus
+  also covers preview/live-attempt offers and is not a claim that they are public.
+  Public/current product lifecycle evidence also forbids plan writes if the
+  submission listing is empty.
+  A confirmed draft resource tree with draft-only or empty submission evidence
+  selects the full draft branch. Malformed target evidence still stops the run.
+  Absence from the storefront alone never proves that an offer is a draft.
 - Label must remain **Auto**; VMLab uses its own template, not AWS variants.
 
 ## Draft: full template refresh
@@ -169,75 +171,73 @@ Artifacts contain public before/after fields and hashes for private contacts,
 subscriptions, custom terms/URLs, standard/custom amendments and image sources. Raw resource trees/configure payloads
 remain in memory. No raw backend data, signed asset query strings or tokens are
 persisted. Source snapshots, template/vendor/identity hashes, payload hashes and
-full resource snapshot hashes bind the review.
+authored overwrite hashes bind the review. Full draft snapshot/payload hashes are
+diagnostic evidence, not cross-execution or old-draft prerequisites.
 
-Apply acknowledges `planHash`, validates sources and rebuilds against authenticated
-state. The full plan must match before **any** POST; each target's publication
-state and snapshot are checked again immediately before submission. Signed logo
-URL rotation is compared by resource path. Logo bytes are hashed during review and
-checked again in apply preparation. An offer-scoped local lock and plan-specific
-intent ledger prevent local duplicate submissions. Unverified local
-`azure-draft update` receipts also block another write. An existing draft is
-the update target, not a reason to bypass the plan check: plan and apply both
-read the draft, so a mismatch means its state or configuration changed after
-review. Start a new plan and review the new hash; do not ignore or force past
-the existing draft.
+Each execution independently overwrites template-owned fields, even when unchanged.
+Unpublished draft copy and prior Action/local receipts do not block it. Apply
+acknowledges `planHash` and validates the exact source/template/vendor/identity
+snapshots. Plan schema v2 binds `overwriteHash`: a projection of authored fields,
+excluding old values, allocated resource IDs and preserved non-template fields.
+Duplicate copies for surplus plans do not change this projection. Existing
+plan markets/audiences and image versions remain preserved; source-authored markets
+for new plans remain bound through the catalog/template source hash.
+
+Apply rebuilds against the current authenticated draft, verifies the target set,
+product identity, write scope, authored overwrite hash and reviewed logo bytes
+before any POST. Immediately before each submission it rechecks product/scope;
+if the draft snapshot changed, it rebuilds against that latest tree and validates
+the authored values again. It never replays old preserved fields or refuses an
+update solely because the old draft changed. Identity/scope/source/asset/credential
+changes still require a new review. Older v1 plans require a fresh v2 plan.
 
 Actions serialize Azure runs publisher-wide (including the separate status workflow),
-with a bounded multi-run queue. They require `--github-state`: identities and hash-only
-verification expectations are stored on a dedicated GitHub branch using a file-SHA
-compare-and-swap **before** any marketplace POST. A state-write conflict, outage or
-missing history stops the run. Local CLI submissions scan all offer-specific action
-ledgers, not just the current plan hash, and share locks/history with legacy draft
-stages. A prior unknown/running request blocks a different plan too. A completed
-request permits a newly reviewed different plan against current state even if its
-business validation/field verification failed; this is not a retry of the old plan.
+with a bounded multi-run queue. Local CLI keeps an offer-scoped lock for concurrent
+processes only. Neither scans old ledgers/receipts nor reads/writes a state branch.
+`apply` no longer accepts `--github-state`; repository Contents read permission is
+sufficient. Rerunning an apply job is allowed: it performs another independent
+overwrite using the approved source snapshots and current resource IDs. To use
+new source content, start a new workflow and approval.
 
-Intent is persisted before each one-shot, non-retried configure POST; accepted job
-IDs are saved immediately. The Action retains `azure-apply.json` even on failure.
-Azure apply-job reruns are blocked because a fresh runner cannot prove that a prior
-POST was not accepted. Inspect receipts and Partner Center, then start a **new**
-workflow to generate/review a fresh plan. Never blindly retry a partial/unknown save.
+The current execution's sanitized receipt is saved before each one-shot configure
+POST and accepted job IDs are saved immediately. An existing output receipt may
+be replaced; it is not interpreted as history. The Action retains `azure-apply.json`
+even on failure. An uncertain response stops this execution and is reported honestly,
+but does not create a future execution lock. Concurrent or still-processing platform
+requests can still cause a conflict; removing historical gates does not guarantee
+platform acceptance. Configure POSTs are not automatically replayed after a timeout.
 
 **SUBMITTED means configure accepted the request, not successful validation or
 publication.** Edits save Partner Center draft configuration, including for
 published offers. No submission, lifecycle or private-audience-sync resources are
-sent. No automatic preview/live publication, VM image upload, deployment, waiting
-loop occurs. The Action makes one status/read-back check after acceptance; pending
-jobs require the separate status workflow. Missing
+sent. No automatic preview/live publication, VM image upload or deployment occurs.
+After acceptance, the Action waits up to 600 seconds for this execution's configure
+jobs and checks edited/preserved fields. If a successful job's fields have not yet
+matched, read-back is checked again within the same wait budget. A pending result at the deadline is saved
+as `PENDING` and returns nonzero, not a successful draft update. Missing
 image versions can fail business validation even after fields are saved.
 
-### Durable-state rollout and recovery
+### Current-execution verification and optional diagnostics
 
-Before enabling the new Action, an operator must inspect/reconcile previous receipts
-and Partner Center jobs, create the dedicated `marketplace-azure-state` branch, and
-place `azure-vmlab-state.json` at its root. `ci/azure-vmlab-state.initial.json` is the
-initial schema **only after prior history is confirmed resolved**; import unresolved
-prior target records into `offers[offerId]` rather than starting an empty history.
-For old receipts, copy the envelope's `planHash` into each target record; do not
-invent missing verification expectations. Old receipts can establish job status,
-but cannot assert field verification when those hashes were not recorded.
-The file is `{schemaVersion: 1, platform: "azure-vmlab", offers: {offerId: [records]}}`.
-Retain record order and all prior plan hashes; never clear/reinitialize lost history.
-Only identities, request/job state and field hashes belong here, never raw payloads.
-
-`AZURE_VMLAB_STATE_BRANCH` optionally selects another dedicated branch (not main/master).
-The apply/status jobs need repository Contents write access for this branch; keep
-main protected and restrict state-branch edits/deletion to authorized operators.
-Missing initialization deliberately blocks apply; planning remains read-only.
-
-`mk offer azure-update status --receipt <azure-apply.json>` reads job status and
+`mk offer azure-update status --receipt <azure-apply.json> --wait-seconds 600` reads job status and
 verifies edited and preserved configuration, including untouched plans/images and
 ingested logo bytes. It reports `PENDING`, `VERIFIED` or `REVIEW_REQUIRED`, separating
 `jobValidationPassed` from `resourceFieldsVerified`. A terminal verification/business
-failure returns nonzero after saving the sanitized result. No publication is requested.
+failure returns nonzero after saving the sanitized result. `--wait-seconds 0` (CLI
+default) makes a single diagnostic check; positive waits return nonzero for pending
+at the deadline. No publication is requested.
 
-`Azure Offer Status` / `azure-update state-status --offer-id <id> --plan-hash <hash>
---output <path>` works across runners from durable history. For an unknown request,
-an explicitly inspected `--job-id` may be attached only to the exact reviewed hash;
-the job's returned product identity must match before status/read-back. No force-clear,
-automatic retry or assumed-not-submitted recovery is provided. If no corresponding
-job can be established, manual investigation remains required.
+`Azure Offer Status` downloads the explicitly selected `receipt_artifact` from
+`source_run_id`, then verifies that receipt with a 300-second wait. It requires
+Actions read, not Contents write, and never uses the state branch. For an unknown
+request, an explicitly inspected `--job-id` may be attached with
+`--approve-plan-hash`; the returned product identity must match. This is optional
+diagnosis of that execution, never a prerequisite for another overwrite.
+
+The old state branch is no longer required infrastructure and is not deleted by
+this migration. `azure-update state-status` and `status --github-state` remain
+explicit legacy diagnostics for previously recorded jobs only; neither is used by
+the current workflows. Existing branches, ledgers and receipts are left untouched.
 
 ### Catalog completeness
 

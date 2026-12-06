@@ -198,10 +198,12 @@ class ApplyWorkflowInputTests(unittest.TestCase):
         script = self.step_script("Submit reviewed Azure VMLab offer updates")
         self.assertIn('--approve-plan-hash "$plan_hash"', script)
         self.assertIn('--product-catalog /tmp/opencode/offer-run/product-identities.json', script)
-        self.assertIn('"$GITHUB_RUN_ATTEMPT" != "1"', script)
-        self.assertIn("--github-state", script)
+        self.assertNotIn('"$GITHUB_RUN_ATTEMPT" != "1"', script)
+        self.assertNotIn("--github-state", script)
         self.assertIn("mk offer azure-update status", script)
-        self.assertIn("AZURE_VMLAB_STATE_BRANCH:", self.text)
+        self.assertIn("--wait-seconds 600", script)
+        self.assertNotIn("AZURE_VMLAB_STATE_BRANCH:", self.text)
+        self.assertNotIn("contents: write", self.text)
         self.assertIn("if: always() && inputs.cloud == 'azure-vmlab'", self.text)
 
     def test_azure_non_auto_label_is_rejected_before_cloud_access(self):
@@ -211,6 +213,17 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                                     env=dict(os.environ, CLOUD="azure-vmlab", OFFER=label, CODE="test1234",
                                              UPDATE_TYPE="Product information"), timeout=5)
             self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
+    def test_azure_status_workflow_reads_selected_receipt_not_state_branch(self):
+        text = WORKFLOW.with_name("azure-offer-status.yml").read_text()
+        self.assertIn("source_run_id:", text)
+        self.assertIn("receipt_artifact:", text)
+        self.assertIn("actions: read", text)
+        self.assertIn("uses: actions/download-artifact@v8", text)
+        self.assertIn("mk offer azure-update status", text)
+        self.assertNotIn("state-status", text)
+        self.assertNotIn("AZURE_VMLAB_STATE_BRANCH", text)
+        self.assertNotIn("contents: write", text)
 
 
 if __name__ == "__main__":
