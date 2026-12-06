@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "platform": "azure-vmlab",
+  "initializedAt": "2026-12-06",
+  "initializationEvidence": "No failed Azure apply run reached a configure POST; prior successful runs are terminal. Durable history starts here.",
+  "offers": {}
+}
