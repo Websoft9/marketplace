@@ -98,8 +98,10 @@ def main() -> int:
             "id": "example", "trademark": "Example",
             "summary": "Example automation application", "overview": "Example application overview.",
         }, "test1234")
-        azure_draft_setup.legal_configuration(json.loads(azure_draft.TEMPLATE.read_text()))
-        azure_draft_setup.commercial_configuration(json.loads(azure_draft.TEMPLATE.read_text()))
+        azure_template = json.loads(azure_draft.TEMPLATE.read_text())
+        azure_draft_setup.legal_configuration(azure_template)
+        azure_draft_setup.commercial_configuration(azure_template)
+        azure_offer_update.validate_markets(azure_template.get("planConfiguration"))
         azure_offer_update.template_config()
         azure_leads.metadata()
         load_special_cases(DATA / "app-special-cases.json")

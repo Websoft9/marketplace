@@ -361,7 +361,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
 
     def configured_template(self):
         template = read_json(draft.TEMPLATE)
-        template["planConfiguration"]["markets"] = ["us", "gb"]
+        template["planConfiguration"]["excludedMarkets"] = ["cn"]
         return template
 
     def configured_vendor(self):
@@ -388,6 +388,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
         document = self.configured_vendor()
         vendor_before = copy.deepcopy(document)
         with mock.patch.object(service, "read_json", side_effect=self.metadata_reader(template, document)) as read, \
+             mock.patch.object(service, "market_catalog", return_value=["us", "gb", "cn"]), \
              mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])) as vendor, \
              mock.patch.object(setup, "get_tree") as get_tree, \
              mock.patch.object(setup, "reference_details") as references:
@@ -425,15 +426,30 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, key):
                     service.template_config()
 
-    def test_template_markets_required_only_for_new_draft_plans(self):
-        for markets in (None, [], ["cn"], ["us", "us"], ["invalid"], "us", [None]):
+    def test_reviewed_template_markets_are_populated_for_new_draft_plans(self):
+        markets = service.validate_markets(read_json(draft.TEMPLATE)["planConfiguration"])
+        self.assertGreater(len(markets), 0)
+        self.assertEqual(len(markets), len(set(markets)))
+        self.assertNotIn("cn", markets)
+        self.assertTrue(all(len(code) == 2 and code.islower() for code in markets))
+
+    def test_excluded_markets_are_validated_for_new_draft_plans(self):
+        invalid = (None, "cn", ["CN"], ["us", "us"], ["invalid"], [None], [], ["us"], ["zz"])
+        for excluded in invalid:
             template = self.configured_template()
-            template["planConfiguration"]["markets"] = markets
-            with self.subTest(markets=markets), mock.patch.object(service, "read_json", side_effect=self.metadata_reader(template=template)), \
+            template["planConfiguration"]["excludedMarkets"] = excluded
+            with self.subTest(excluded=excluded), \
+                 mock.patch.object(service, "read_json", side_effect=self.metadata_reader(template=template)), \
+                 mock.patch.object(service, "market_catalog", return_value=["us", "gb", "cn"]), \
                  mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])):
                 self.assertIsNone(service.template_config()[2])
-                with self.assertRaisesRegex(ValueError, "planConfiguration.markets"):
+                with self.assertRaisesRegex(ValueError, "excludedMarkets|cn|market"):
                     service.template_config(need_markets=True)
+        template = self.configured_template()
+        with mock.patch.object(service, "read_json", side_effect=self.metadata_reader(template=template)), \
+             mock.patch.object(service, "market_catalog", return_value=["us", "gb", "cn"]), \
+             mock.patch.object(service.pricing, "contact_from_metadata", return_value=(CONTACT, CONTACTS["cloudSolutionProviderMarketingMaterials"])):
+            self.assertEqual(service.template_config(need_markets=True)[2], ["us", "gb"])
 
     def test_prepare_uses_template_without_any_reference_offer_requests(self):
         template = self.configured_template()
@@ -486,6 +502,17 @@ class AzureOfferUpdateTests(unittest.TestCase):
             document = original(path)
             if path == draft.DATA / "vendor.json":
                 document["vendors"][1]["azureConfiguration"]["cloudSolutionProviderContact"]["name"] = "Changed"
+            return document
+        with mock.patch.object(service, "read_json", side_effect=changed):
+            self.assertNotEqual(before, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES))
+
+    def test_market_catalog_is_bound_to_approval_source_hash(self):
+        before = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
+        original = service.read_json
+        def changed(path):
+            document = original(path)
+            if path == service.MARKET_CATALOG:
+                document["reviewedAt"] = "Changed"
             return document
         with mock.patch.object(service, "read_json", side_effect=changed):
             self.assertNotEqual(before, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES))

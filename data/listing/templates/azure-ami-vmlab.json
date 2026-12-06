@@ -11,7 +11,7 @@
   "namespaces": ["catalog", "branding", "versions", "vendor", "editions", "os", "planConfiguration"],
   "os": {"version": "26.04", "suffix": "LTS"},
   "planConfiguration": {
-    "markets": [],
+    "excludedMarkets": ["cn"],
     "pricing": {
       "licenseModel": "payAsYouGo",
       "corePricing": {"priceInputOption": "perCore", "pricePerCore": 0.027}
@@ -148,7 +148,7 @@
     "supportWebsite": "{vendor.supportWebsite}"
   },
   "reviewNotes": [
-    "azure-update and azure-draft complete read shared contacts, CSP metadata and previewAudiences from vendor.json vendors[id=vmlab].azureConfiguration, selected by vendorId, never from reference offers at runtime. The copy/version-plan-only azure-draft update preserves existing contacts. planConfiguration.markets is required only when an updated draft has no plans and needs new release plans; existing plan markets are preserved.",
+    "azure-update and azure-draft complete read shared contacts, CSP metadata and previewAudiences from vendor.json vendors[id=vmlab].azureConfiguration, selected by vendorId, never from reference offers at runtime. The copy/version-plan-only azure-draft update preserves existing contacts. For an updated draft with no plans and explicit releases, new-plan markets are the official config/azure-markets.json catalog minus planConfiguration.excludedMarkets (currently cn); existing plan markets are preserved and no other offer is read.",
     "Copy follows the finalized list-sample.md. Production readiness, monthly rebuilds, five-business-day security fixes, HTTPS setup, backups, rollback, database isolation, SSH configuration and free 24/7 support require per-image and service verification before publication; draft copy is not verification.",
     "The configured OS release, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Related catalog apps are not proof of bundled components. Verify database support, initialization behavior, volume names and Console independence for each app; not all software uses a database or a volume named {catalog.id}_data.",
     "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. azure-draft update renders one plan per explicit non-commercial version, excluding latest, with the same two-component display version as the short description. Version tags are never rejected for shape: leading v and non-meaningful suffixes are removed, and colliding labels keep the original tag or full version so plan names stay distinct. complete bootstraps the first rendered standard plan. Technical configuration is unchanged; SSH text does not establish port 22 access.",
@@ -159,6 +159,7 @@
   ],
   "sources": [
     "https://learn.microsoft.com/en-us/partner-center/marketplace-offers/product-ingestion-api",
+    "https://learn.microsoft.com/en-us/partner-center/marketplace-offers/marketplace-geo-availability-currencies",
     "https://learn.microsoft.com/en-us/partner-center/marketplace-offers/azure-vm-offer-listing",
     "https://azuremarketplace.microsoft.com/en-us/marketplace/apps/vmlabinc1613642184700.wordpress",
     "https://azuremarketplace.microsoft.com/en-us/marketplace/apps/vmlabinc1613642184700.mattermost",

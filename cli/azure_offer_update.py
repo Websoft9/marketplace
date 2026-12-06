@@ -11,9 +11,10 @@ import urllib.parse
 from . import azure_draft as draft, azure_draft_plan as pricing, azure_draft_setup as setup
 from . import azure_draft_update as updates, azure_market as azure, offer_resolve
 from . import azure_leads
-from .offer import digest, read_json
+from .offer import ROOT, digest, read_json
 
 MODES = ("Product information", "Asset")
+MARKET_CATALOG = ROOT / "config" / "azure-markets.json"
 OFFER_RESOURCES = {"product", "listing", "property", "price-and-availability-offer", "reseller", "listing-asset",
                    "commercial-marketplace-setup", "customer-leads"}
 PLAN_RESOURCES = {"plan", "plan-listing", "price-and-availability-plan", "virtual-machine-plan-technical-configuration"}
@@ -102,6 +103,42 @@ def resolve(item, identities, token, code=None, timeout=60):
     return sorted(set(matches))
 
 
+def market_catalog():
+    """Read the official Microsoft Marketplace geography snapshot."""
+    document = read_json(MARKET_CATALOG)
+    markets = document.get("markets") if isinstance(document, dict) else None
+    if (not isinstance(document, dict) or document.get("schemaVersion") != 1
+            or not isinstance(document.get("source"), str) or not document["source"].startswith("https://")
+            or not isinstance(document.get("reviewedAt"), str)
+            or not isinstance(markets, list) or not markets
+            or any(not isinstance(code, str) or not re.fullmatch(r"[a-z]{2}", code) for code in markets)
+            or len(markets) != len(set(markets))):
+        raise ValueError("config/azure-markets.json requires a versioned official market catalog")
+    return list(markets)
+
+
+def validate_markets(settings):
+    """Resolve the official catalog minus authored business exclusions."""
+    settings = settings if isinstance(settings, dict) else {}
+    excluded = settings.get("excludedMarkets")
+    if (not isinstance(excluded, list)
+            or any(not isinstance(code, str) or not re.fullmatch(r"[a-z]{2}", code) for code in excluded)
+            or len(excluded) != len(set(excluded))):
+        raise ValueError("data/listing/templates/azure-ami-vmlab.json.planConfiguration.excludedMarkets "
+                         "requires unique lowercase two-letter codes")
+    catalog = market_catalog()
+    unknown = sorted(set(excluded) - set(catalog))
+    if unknown:
+        raise ValueError("data/listing/templates/azure-ami-vmlab.json.planConfiguration.excludedMarkets "
+                         "contains codes outside the official market catalog: " + ", ".join(unknown))
+    markets = [code for code in catalog if code not in set(excluded)]
+    if "cn" in markets:
+        raise ValueError("paid VM plans require cn to be excluded from the market catalog")
+    if not markets:
+        raise ValueError("market exclusions removed every supported market")
+    return markets
+
+
 def template_config(need_markets=False):
     """Read authored update configuration only; never copy another offer's values."""
     template = read_json(draft.TEMPLATE)
@@ -133,13 +170,7 @@ def template_config(need_markets=False):
         raise ValueError(f"{location}.previewAudiences requires exactly one labelled subscription")
     markets = None
     if need_markets:
-        settings = template.get("planConfiguration")
-        markets = settings.get("markets") if isinstance(settings, dict) else None
-        if (not isinstance(markets, list) or not markets
-                or any(not isinstance(value, str) or not re.fullmatch(r"[a-z]{2}", value) for value in markets)
-                or len(markets) != len(set(markets)) or "cn" in markets):
-            raise ValueError("data/listing/templates/azure-ami-vmlab.json.planConfiguration.markets "
-                             "requires reviewed unique market codes excluding cn")
+        markets = validate_markets(template.get("planConfiguration"))
     return contacts, copy.deepcopy(audiences[0]), copy.deepcopy(markets)
 
 
@@ -311,7 +342,8 @@ def changes(payload, tree):
 def source_hash(item, values, mode, identities):
     return digest({"item": item, "versions": values, "mode": mode, "identities": identities,
                     "template": read_json(draft.TEMPLATE), "vendor": read_json(draft.DATA / "vendor.json"),
-                    "specialCases": read_json(draft.SPECIAL_CASES), "catalogFallbacks": read_json(draft.CATALOG_FALLBACKS)})
+                    "specialCases": read_json(draft.SPECIAL_CASES), "catalogFallbacks": read_json(draft.CATALOG_FALLBACKS),
+                   "marketCatalog": read_json(MARKET_CATALOG)})
 
 
 def prepare(item, values, identities, mode, token, code=None, timeout=60):

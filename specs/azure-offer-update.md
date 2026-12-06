@@ -50,10 +50,26 @@ if unchanged.
 
 Existing plan markets and audiences are
 preserved. New plans are public and use this offer's first plan's markets. When a
-draft has no plans and explicit releases are available, a populated, reviewed
-`planConfiguration.markets` list in the template is required. No reference-offer
-markets are fetched. The list must contain unique lowercase two-letter codes. Paid
-China markets stop the run.
+draft has no plans and explicit releases are available, markets are resolved as:
+
+```text
+config/azure-markets.json (official catalog) - template.planConfiguration.excludedMarkets
+```
+
+`config/azure-markets.json` is a reviewed snapshot of Microsoft's official
+geographic-availability table: 142 unique lowercase ISO-2 codes, including `cn`.
+The template currently excludes `cn`; paid VM plans must exclude it. Exclusions must
+be unique lowercase two-letter codes present in the catalog, and cannot remove every
+market. No other offer is read at runtime for this list. The official catalog and
+the template's exclusion list are both approval-hashed; changing either requires a
+new plan.
+
+Microsoft does not document a market-list API in Product Ingestion: the
+`price-and-availability-market` schema only constrains an explicit string array, and
+likely product-ingestion list routes returned 404. Partner Center's "offers for a
+market" endpoint requires a country and is not a market catalog. The official Learn
+table is therefore the canonical data source:
+[Geographic availability and currency support](https://learn.microsoft.com/en-us/partner-center/marketplace-offers/marketplace-geo-availability-currencies).
 
 Support/engineering contacts and the preview subscription are authored in
 `data/listing/vendor.json`, under `vendors[id=vmlab].azureConfiguration.supportContact`,
