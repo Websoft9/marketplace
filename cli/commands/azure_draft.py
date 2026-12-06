@@ -124,7 +124,7 @@ def create_command(app, offer_id, catalog, versions, websoft9_version, submit):
 @click.option("--versions", default=VERSIONS_URL, metavar="SOURCE", help="Explicit application versions; latest is excluded.")
 @click.option("--submit", is_flag=True, help="Save draft copy and version plans; never publish.")
 def update_command(app, offer_id, catalog, versions, submit):
-    """Refresh copy and create/update one plan per explicit application version."""
+    """Refresh copy and explicitly matched existing plans; never add or delete plans."""
     lock = None
     try:
         if not azure_draft.OFFER_ID.fullmatch(offer_id):

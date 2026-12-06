@@ -10,7 +10,7 @@ from pathlib import Path
 from cli.offer import load_special_cases, select_vendor, validate_vendor_catalog
 from cli.offer_assets import validate_assets_template
 from cli.azure_draft import build as build_azure_draft
-from cli import azure_offer_update, azure_draft_setup, azure_draft, azure_leads
+from cli import azure_offer_update, azure_draft_setup, azure_draft, azure_leads, azure_plan_mapping
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "listing"
@@ -104,6 +104,7 @@ def main() -> int:
         azure_offer_update.validate_markets(azure_template.get("planConfiguration"))
         azure_offer_update.template_config()
         azure_leads.metadata()
+        azure_plan_mapping.configuration()
         load_special_cases(DATA / "app-special-cases.json")
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
         print(f"offer validation failed: {error}", file=sys.stderr)

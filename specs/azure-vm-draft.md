@@ -162,12 +162,12 @@ softening it. The Azure template records outstanding claims in `reviewNotes`.
 ### Refresh copy and version plans
 
 `azure-draft update` refreshes an existing, never-published offer's English copy
-and creates/updates one plan per distinct explicit non-commercial version.
+and updates exactly mapped existing plans for distinct explicit non-commercial versions.
 `latest` is ignored; if no eligible release remains, offer-level copy is
 refreshed and Plans are left untouched. This does not depend on the catalog's
 `multiVersion` flag. Plan names, summaries and descriptions use the same
 two-component application display version as the offer copy; exact releases
-still determine Plan IDs and are recorded in receipts.
+are recorded in receipts; Plan IDs are stable source-position slots, not versions.
 
 A version tag is never rejected for its shape. A leading `v` is removed, along
 with non-meaningful trailing segments such as `-lts`, `-latest`, `-management`,
@@ -181,14 +181,16 @@ shared name, summary and description template with only its own version; its
 name includes the OS. Overlong summaries use the template's explicit compact
 fallback, then undergo the same character-limit validation.
 
-The unversioned legacy `standard` plan is reused for the first eligible version.
-Once versioned, it remains pinned to that version. Other Plan IDs are stable
-version-derived slugs with a collision-resistant suffix. Existing unrelated or
-older Plans are preserved, never deleted. New Plans inherit pricing and technical
-settings only from this offer's existing `standard` plan, without image versions.
-Without a baseline, only Plan overviews are created; pricing and technical setup
-remain separate. `complete` still bootstraps the first rendered `standard` plan;
-use `update` to add all other versions.
+The first selected version maps to `standard`, then `release-2`, `release-3`, ….
+Existing legacy IDs are retained through `config/azure-plan-mappings.json`, never
+guessed from old names or lexically sorted. Both update adapters share this exact
+mapping policy. Missing, surplus, unmapped or ambiguous plans are reported in
+`planStructure`; only matched existing overviews are updated. Pricing, technical
+configuration and existing images remain untouched by this copy-only command.
+It never creates a plan, even when none exist. `complete` is the separate initial
+configuration operation: when no plans exist it creates exactly one overview per
+selected version with stable slot IDs. Plan count changes after that require
+separately approved structural maintenance, not a daily update.
 
 ```sh
 # Read-only preview; checks seller ownership, app identity and current schemas.
@@ -299,7 +301,8 @@ server-generated durable product UUID.
 
 ## Approved draft setup
 
-`cli/azure_draft_setup.py` implements a separate closed eleven-resource setup:
+`cli/azure_draft_setup.py` implements a separate closed setup with nine offer/logo
+resources plus two overview resources per selected version (eleven total for one version):
 
 - `property`: `standardMicrosoft`, empty general/custom amendments and custom
   terms, **IT & Management Tools → Business Applications**. The category IDs
@@ -311,9 +314,10 @@ server-generated durable product UUID.
   authored as one labelled subscription in local vendor configuration.
   This is **Preview Audience**, not plan private audiences. No private-audience
   synchronization resource is permitted.
-- `plan`: one `standard` plan, alias rendered from the first eligible application
-  version and OS, Azure Global
-  only. `plan-listing` supplies its English name, summary and description.
+- `plan`: `standard`, `release-2`, `release-3`, …, one per eligible selected
+  application version, alias rendered from that version and OS, Azure Global only.
+  Each `plan-listing` supplies its English name, summary and description and is
+  verified against its own plan identity, independent of read-back order.
   No pricing or technical configuration is inferred from another offer.
 - Three `listing-asset` resources: Large, Medium and Small logo slots use the
   authorized `https://libs.websoft9.com/marketplace/azure/vmlab-logo.png` source.

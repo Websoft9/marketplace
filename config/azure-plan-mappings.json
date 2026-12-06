@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "offers": {
+    "eh5i8rwc": {
+      "app": "django",
+      "slots": {
+        "standard": "standard",
+        "release-2": "v-5-2-17-863759ea"
+      }
+    }
+  }
+}

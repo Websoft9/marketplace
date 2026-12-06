@@ -191,6 +191,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         request.return_value = {"jobStatus": "completed", "jobResult": "succeeded"}
         saved = copy.deepcopy(self.payload["resources"])
         saved[3]["id"] = "plan/" + PRODUCT.split("/", 1)[1] + "/44444444-4444-4444-4444-444444444444"
+        saved[4]["plan"] = saved[3]["id"]
         get_tree.return_value = {"root": PRODUCT, "target": {"targetType": "draft"}, "resources": saved}
         for row in saved[5:8]:
             row["friendlyName"] = row["fileName"]
@@ -240,6 +241,39 @@ class AzureDraftSetupTests(unittest.TestCase):
             self.assertEqual(metadata["app"], "neo4j")
             self.assertIn("Neo4j", setup.resource(payload, "plan-listing")["name"])
             self.assertTrue(setup.resource(payload, "commercial-marketplace-setup")["sellThroughMicrosoft"])
+
+    def test_initial_setup_creates_exactly_one_stable_slot_per_selected_version(self):
+        from cli import azure_offer_update as updates
+        item = {"id": "neo4j", "trademark": "Neo4j", "overview": "Graph database", "summary": "Graph database"}
+        tree = target_tree()
+        tree["resources"].append({"$schema": azure_draft.schema("product"), "id": PRODUCT,
+                                  "identity": {"externalId": "test1234"}, "type": "azureVirtualMachine", "alias": "Neo4j with Websoft9"})
+        for versions in (["5.26"], ["5.26", "4.4"], ["5.26", "4.4", "3.5"]):
+            with self.subTest(versions=versions), \
+                 mock.patch.object(updates, "target", return_value=(tree, "draft", "test1234", {})), \
+                 mock.patch.object(updates, "template_config", return_value=(self.contacts, self.audience, None)), \
+                 mock.patch.object(setup, "fetch_logo", return_value={}):
+                payload, metadata = setup.prepare("test1234", "token", item=item, values=versions)
+                expected_ids = ["standard", "release-2", "release-3"][:len(versions)]
+                self.assertEqual(metadata["planIds"], expected_ids)
+                self.assertEqual(len(payload["resources"]), 9 + len(versions) * 2)
+                setup.validate(payload, PRODUCT)
+                self.assertEqual([row["identity"]["externalId"] for row in payload["resources"]
+                                  if row["$schema"] == azure_draft.schema("plan")], expected_ids)
+                self.assertFalse(any(row["$schema"] == azure_draft.schema("submission") for row in payload["resources"]))
+                saved = copy.deepcopy(payload["resources"])
+                refs = {}
+                for index, row in enumerate(saved):
+                    if row["$schema"] == azure_draft.schema("plan"):
+                        row["id"] = f"plan/{PRODUCT.split('/')[1]}/{index}"
+                        refs[row["resourceName"]] = row["id"]
+                for row in saved:
+                    if isinstance(row.get("plan"), dict):
+                        row["plan"] = refs[row["plan"]["resourceName"]]
+                with mock.patch.object(setup.azure, "_request_json", return_value={"jobStatus": "completed", "jobResult": "succeeded"}), \
+                     mock.patch.object(setup, "get_tree", return_value={"resources": list(reversed(saved))}):
+                    checked = setup.verify(JOB, PRODUCT, setup.verification_expectations(payload), "token")
+                    self.assertTrue(checked["setupVerified"])
 
 
 

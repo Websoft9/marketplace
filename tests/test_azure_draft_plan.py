@@ -17,6 +17,15 @@ from tests.test_azure_draft_setup import PRODUCT, CONTACT, JOB, target_tree
 PLAN = "plan/" + PRODUCT.split("/", 1)[1] + "/44444444-4444-4444-4444-444444444444"
 
 
+def missing_image_errors():
+    return [{"code": "badRequest", "message": "Invalid resource.",
+             "resourceId": "virtual-machine-plan-technical-configuration/" + PRODUCT.split("/", 1)[1],
+             "details": [
+                 {"code": "businessValidationError", "message": "This plan image type x64Gen2 requires at least one VM image."},
+                 {"code": "businessValidationError", "message": "Each image type in this plan must have at least one VM image. Upload an image or remove the empty image type."},
+             ]}]
+
+
 def plan_tree():
     tree = target_tree()
     setup.resource(tree, "listing", kind="azureVM", languageId="en-us").update({
@@ -233,6 +242,42 @@ class AzureDraftPlanTests(unittest.TestCase):
         self.assertEqual(status["jobResult"], "failed")
         self.assertNotIn("private", json.dumps(status))
         self.assertNotIn("example@example.com", json.dumps(status))
+
+    def test_status_diagnostics_only_accepts_known_technical_image_prerequisites(self):
+        errors = missing_image_errors()
+        diagnostics = service.status_diagnostics(errors)
+        self.assertTrue(diagnostics["onlyImagePrerequisitesFailed"])
+        self.assertEqual(diagnostics["validationIssues"], ["EMPTY_VM_IMAGE_TYPE", "VM_IMAGE_REQUIRED"])
+        for extra in (
+            {"code": "badRequest", "message": "One of the SkuIds should match plan Id private-plan"},
+            {"code": "businessValidationError", "message": "private contact and signed URL"},
+            {"code": "schemaValidationError", "message": "Unknown validation"},
+            {"code": "badRequest", "message": "Invalid resource.", "details": "malformed"},
+            None,
+        ):
+            with self.subTest(extra=extra):
+                diagnostics = service.status_diagnostics(errors + [extra])
+                self.assertFalse(diagnostics["onlyImagePrerequisitesFailed"])
+                self.assertNotIn("private", json.dumps(diagnostics))
+        errors[0]["resourceId"] = "listing/" + PRODUCT.split("/", 1)[1]
+        self.assertFalse(service.status_diagnostics(errors)["onlyImagePrerequisitesFailed"])
+        self.assertFalse(service.status_diagnostics([])["onlyImagePrerequisitesFailed"])
+        self.assertFalse(service.status_diagnostics({})["onlyImagePrerequisitesFailed"])
+
+    def test_status_diagnostics_does_not_ignore_unknown_parent_or_sibling(self):
+        for mutate in ("parent", "sibling", "unknown-code"):
+            errors = missing_image_errors()
+            if mutate == "parent":
+                errors[0]["message"] = "private arbitrary failure"
+            elif mutate == "sibling":
+                errors[0]["details"].append({"code": "businessValidationError", "message": "private other failure"})
+            else:
+                errors[0]["details"][0]["code"] = "unexpectedCode"
+            with self.subTest(mutate=mutate):
+                diagnostics = service.status_diagnostics(errors)
+                self.assertFalse(diagnostics["onlyImagePrerequisitesFailed"])
+                self.assertIn("UNKNOWN_VALIDATION_ERROR", diagnostics["validationIssues"])
+                self.assertNotIn("private", json.dumps(diagnostics))
 
     @mock.patch.object(service, "read_status")
     @mock.patch.object(setup, "get_tree")

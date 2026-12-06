@@ -36,23 +36,66 @@ Both update-type choices refresh **all template-owned draft configuration**:
 - Standard Microsoft terms, cleared amendments and template categories.
 - Support, engineering and CSP contacts, CSP marketing URL, one VMLab preview
   subscription and template reseller/CSP opt-in.
-- Plan aliases and all three English plan fields (`name`, `summary`, `description`),
+- For exactly mapped existing plans: aliases and all three English plan fields (`name`, `summary`, `description`),
   pricing, trial, reservations, OS, recommended sizes, ports and VM capabilities/SKU.
 - All three authorized VMLab logo slots.
 
 Old draft version wording is not parsed, diff-filtered or used to pin a plan.
-Existing plan IDs are retained, with `standard` first and remaining IDs in stable
-order; current explicit non-commercial releases supply the copy. Version tags are
+Existing plan IDs are retained; current explicit non-commercial releases supply
+the copy through stable, explicitly defined source-order slots. Version tags are
 cleaned (leading `v` and non-meaningful suffixes) but never rejected for shape;
 if no explicit release remains, offer-level copy is refreshed and Plans are left
-untouched. Missing plans are created for additional current releases. Surplus
-existing plans are also refreshed using the first current release, rather than
-retaining stale wording. No plan is deleted. All refreshed fields are sent even
-if unchanged.
+untouched. **Daily updates never create or delete a plan or plan child resource.**
+One selected version targets one slot; multiple selected versions target one slot
+each. Missing slots, surplus plans, unknown legacy IDs and ambiguous mappings are
+reported, not repaired implicitly. Surplus plans stay untouched, never receive
+duplicate first-version copy. All matched refreshed fields are sent even if unchanged.
 
-Existing plan markets and audiences are
-preserved. New plans are public and use this offer's first plan's markets. When a
-draft has no plans and explicit releases are available, markets are resolved as:
+### Stable Plan IDs and authored mappings
+
+New initial configurations (`azure-draft complete`, only when no plans exist) use
+`standard`, `release-2`, `release-3`, …, one overview per selected explicit version.
+Slots refer to the source array's cleaned/deduplicated order; versions are not
+lexically sorted and old plan names are never parsed for assignment. A patch,
+minor or major version change updates the same position, not the resource ID.
+Changing which release is primary requires deliberately ordering the source.
+
+Stable IDs map to themselves by convention. Legacy IDs require explicit per-offer
+configuration in `config/azure-plan-mappings.json`:
+
+```json
+{"schemaVersion": 1, "offers": {"eh5i8rwc": {
+  "app": "django", "slots": {"standard": "standard", "release-2": "v-5-2-17-863759ea"}
+}}}
+```
+
+This is authored product configuration, not submission memory. The Django entry
+retains the existing IDs verified from its current draft on 2026-12-06. The `app`
+binding prevents accidental cross-app plan rewrites. Duplicate destinations or
+duplicate actual IDs skip ambiguous slots. Unknown/missing mappings never fall
+back to a listing-name match or sorting existing plan IDs.
+
+`planStructure` is retained in the review, summary and receipt: selected/actual
+counts, exact `updatedPlans`, `missingPlans`, `surplusPlans`, `unmappedPlans` and
+`skippedPlans`, plus `structureAdjustmentRequired`. Missing/incompatible plan
+children or invalid plan schemas skip that plan group, not the valid offer-level
+update. Growth never adds a plan; shrink never removes one. Manual structure
+changes require a separate explicit operator decision. Successful saves can return
+`planStructureAdjustmentRequired: true`; it is a follow-up report, not a failed
+offer save. Field verification separately reports `offerFieldsVerified` and
+`planFieldsVerified` (the masked lead secret remains explicitly unverified).
+
+Mappings are included in the approval source hash. Authored plan fields are bound
+to each mapped external ID so swapping two plans' release copy invalidates approval.
+
+Each draft plan's technical `skuId` matches that plan's external ID, including
+version plans (it is not always `standard`). A partial save may leave a technical
+resource skeleton; rebuilding fills its template fields and an absent
+`vmImageVersions` with `[]`, without copying or inventing VM images.
+
+Existing plan markets, audiences and VM images are preserved. Update does not
+populate markets on a missing plan. The reviewed market policy retained for
+explicit initial pricing/structure work resolves markets as:
 
 ```text
 config/azure-markets.json (official catalog) - template.planConfiguration.excludedMarkets
@@ -179,9 +222,9 @@ Unpublished draft copy and prior Action/local receipts do not block it. Apply
 acknowledges `planHash` and validates the exact source/template/vendor/identity
 snapshots. Plan schema v2 binds `overwriteHash`: a projection of authored fields,
 excluding old values, allocated resource IDs and preserved non-template fields.
-Duplicate copies for surplus plans do not change this projection. Existing
-plan markets/audiences and image versions remain preserved; source-authored markets
-for new plans remain bound through the catalog/template source hash.
+Each updated plan's external ID is included in this projection; unmatched surplus
+plans are not authored. Existing plan markets/audiences and image versions remain
+preserved; authored mapping/catalog/template changes require a fresh review.
 
 Apply rebuilds against the current authenticated draft, verifies the target set,
 product identity, write scope, authored overwrite hash and reviewed logo bytes
@@ -215,7 +258,8 @@ After acceptance, the Action waits up to 600 seconds for this execution's config
 jobs and checks edited/preserved fields. If a successful job's fields have not yet
 matched, read-back is checked again within the same wait budget. A pending result at the deadline is saved
 as `PENDING` and returns nonzero, not a successful draft update. Missing
-image versions can fail business validation even after fields are saved.
+image versions can fail business validation even after fields are saved; this is
+reported separately from actual field-save failures as described below.
 
 ### Current-execution verification and optional diagnostics
 
@@ -223,7 +267,8 @@ image versions can fail business validation even after fields are saved.
 verifies edited and preserved configuration, including untouched plans/images and
 ingested logo bytes. It reports `PENDING`, `VERIFIED` or `REVIEW_REQUIRED`, separating
 `jobValidationPassed` from `resourceFieldsVerified`. A terminal verification/business
-failure returns nonzero after saving the sanitized result. `--wait-seconds 0` (CLI
+failure returns nonzero after saving the sanitized result, except for the narrowly
+verified image-free draft case below. `--wait-seconds 0` (CLI
 default) makes a single diagnostic check; positive waits return nonzero for pending
 at the deadline. No publication is requested.
 
@@ -233,6 +278,25 @@ Actions read, not Contents write, and never uses the state branch. For an unknow
 request, an explicitly inspected `--job-id` may be attached with
 `--approve-plan-hash`; the returned product identity must match. This is optional
 diagnosis of that execution, never a prerequisite for another overwrite.
+
+`DRAFT_SAVED_IMAGE_REQUIRED` returns success **for draft authoring only**, not for
+the configure job or publication. It requires all of the following:
+
+- The completed job failed solely with recognized missing/empty-image-type
+  business validation, wrapped as an invalid VM technical resource. All other
+  errors (including SKU-ID mismatch), unknown messages and malformed error trees
+  remain failures. Raw messages/instances are never retained; `validationIssues`
+  contains fixed diagnostic codes only.
+- This request deliberately authored image-free technical resources: every
+  edited technical expectation explicitly hashes `vmImageVersions: []`.
+- All edited and preserved non-secret fields read back correctly. A platform-masked
+  lead connection string remains explicitly unverified; it does not count as a
+  field mismatch. Missing/incorrect technical fields never pass this exception.
+
+The receipt retains `jobResult: failed`, `jobValidationPassed: false`,
+`publicationReady: false` and a warning to supply a valid image before publication.
+No images are uploaded and no preview/live request is made. This distinguishes
+saved-but-incomplete drafts from genuinely failed saves instead of hiding errors.
 
 The old state branch is no longer required infrastructure and is not deleted by
 this migration. `azure-update state-status` and `status --github-state` remain

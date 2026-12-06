@@ -265,6 +265,57 @@ def normalize_numbers(value):
     return value
 
 
+def status_diagnostics(errors):
+    """Classify known backend prerequisites without retaining messages or instances.
+
+    Unknown errors always prevent the draft-saved/image-required exception. The
+    wrapper and every leaf must identify only the VM technical image prerequisite.
+    """
+    codes, issues = set(), set()
+
+    def visit(row, parent_resource=None):
+        if not isinstance(row, dict):
+            issues.add("UNKNOWN_VALIDATION_ERROR")
+            return False
+        code = row.get("code", "")
+        if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,99}", code):
+            codes.add(code)
+        resource_id = row.get("resourceId")
+        resource = resource_id.split("/", 1)[0] if isinstance(resource_id, str) else parent_resource
+        message = row.get("message", "")
+        if not isinstance(message, str):
+            message = ""
+        children = row.get("details") or []
+        if isinstance(children, list) and children:
+            results = [visit(child, resource) for child in children]
+            wrapper = (code == "badRequest" and message == "Invalid resource."
+                       and resource == "virtual-machine-plan-technical-configuration")
+            if not wrapper:
+                issues.add("UNKNOWN_VALIDATION_ERROR")
+            return wrapper and all(results)
+        if children:
+            issues.add("UNKNOWN_VALIDATION_ERROR")
+            return False
+        reason = "UNKNOWN_VALIDATION_ERROR"
+        if code == "businessValidationError":
+            if re.fullmatch(r"This plan image type .+ requires at least one .+ image\.?", message):
+                reason = "VM_IMAGE_REQUIRED"
+            elif (message.startswith("Each image type in this plan must have at least one ")
+                  and message.endswith("remove the empty image type.")):
+                reason = "EMPTY_VM_IMAGE_TYPE"
+        elif code == "badRequest" and re.fullmatch(r"One of the SkuIds should match plan Id .+", message):
+            reason = "SKU_ID_MUST_MATCH_PLAN_ID"
+        issues.add(reason)
+        return (reason in {"VM_IMAGE_REQUIRED", "EMPTY_VM_IMAGE_TYPE"}
+                and resource == "virtual-machine-plan-technical-configuration")
+
+    results = [visit(row) for row in errors] if isinstance(errors, list) else []
+    if not isinstance(errors, list):
+        issues.add("UNKNOWN_VALIDATION_ERROR")
+    return {"errorCodes": sorted(codes), "validationIssues": sorted(issues),
+            "onlyImagePrerequisitesFailed": bool(results) and all(results)}
+
+
 def read_status(job_id, token, timeout=60):
     """Return failed job state and safe error codes, never raw error messages/instances."""
     if not draft.JOB_ID.fullmatch(job_id):
@@ -280,15 +331,6 @@ def read_status(job_id, token, timeout=60):
     if not isinstance(raw, dict) or raw.get("jobStatus") not in {"notStarted", "running", "completed"}:
         raise ValueError("invalid plan job status response")
     result = {k: raw.get(k) for k in ("jobStatus", "jobResult")}
-    codes = set()
-    def visit(rows):
-        for row in rows:
-            if isinstance(row, dict):
-                code = row.get("code", "")
-                if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,99}", code):
-                    codes.add(code)
-                visit(row.get("details", []) or [])
-    visit(raw.get("errors", []) or [])
-    if codes:
-        result["errorCodes"] = sorted(codes)
+    if raw.get("errors"):
+        result.update(status_diagnostics(raw["errors"]))
     return result

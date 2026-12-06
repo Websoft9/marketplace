@@ -123,10 +123,11 @@ class AzureDraftUpdateTests(unittest.TestCase):
         self.assertIn("WordPress with Cache 6.8 Community Edition", result["summary"])
         self.assertLessEqual(len(result["summary"]), 150)
 
-    def test_plan_ids_are_stable_bounded_and_collision_resistant(self):
-        self.assertEqual(service.version_plan_id("1.2.3"), service.version_plan_id("1.2.3"))
-        self.assertNotEqual(service.version_plan_id("1.2"), service.version_plan_id("1-2"))
-        self.assertLessEqual(len(service.version_plan_id("1." + "2" * 98)), 50)
+    def test_plan_ids_are_stable_slots_not_version_or_hash_based(self):
+        first = service.render_plans(ITEM, ["1.2.3", "1.1.0", "1.0.0"])
+        second = service.render_plans(ITEM, ["2.3.4", "2.2.0", "2.1.0"])
+        self.assertEqual([row["id"] for row in first], ["standard", "release-2", "release-3"])
+        self.assertEqual([row["id"] for row in first], [row["id"] for row in second])
 
     def test_os_release_is_rendered_from_template_data_in_both_plan_fields(self):
         template = json.loads(draft.TEMPLATE.read_text())
@@ -162,12 +163,12 @@ class AzureDraftUpdateTests(unittest.TestCase):
         original = copy.deepcopy(self.tree)
         self.assertEqual(self.mapping[0]["id"], "standard")
         self.assertFalse(self.mapping[0]["created"])
-        self.assertTrue(self.mapping[1]["created"])
+        self.assertEqual(len(self.mapping), 1)
         self.assertEqual(self.payload["resources"][0]["supportContact"], CONTACT)
-        clone = next(row for row in self.payload["resources"] if service.kind(row) == "price-and-availability-plan")
         original_price = setup.resource(self.tree, "price-and-availability-plan", plan=PLAN)
-        for field in ("markets", "pricing", "trial", "softwareReservation", "audience", "privateAudiences"):
-            self.assertEqual(clone[field], original_price[field])
+        self.assertFalse(any(service.kind(row) in {"price-and-availability-plan", "virtual-machine-plan-technical-configuration"}
+                             for row in self.payload["resources"]))
+        self.assertEqual(setup.resource(self.tree, "price-and-availability-plan", plan=PLAN), original_price)
         self.assertEqual(self.tree, original)
         self.assertFalse(any(service.kind(row) in {"submission", "reseller", "listing-asset"} for row in self.payload["resources"]))
 
@@ -178,11 +179,13 @@ class AzureDraftUpdateTests(unittest.TestCase):
         self.assertTrue(all(not p["created"] for p in mapping))
         self.assertFalse(any("resourceName" in r for r in payload["resources"]))
 
-    def test_new_release_does_not_rebind_standard(self):
+    def test_standard_tracks_first_selected_release_without_name_matching_or_creation(self):
         saved = apply_payload(self.tree, self.payload)
         _, mapping = service.build(saved, ITEM, ["0.93.0", "0.92.3", "0.91.0"], "test1234")
-        self.assertTrue(mapping[0]["created"])
-        self.assertEqual(mapping[1]["id"], "standard")
+        self.assertFalse(mapping[0]["created"])
+        self.assertEqual(mapping[0]["id"], "standard")
+        self.assertEqual(mapping[0]["version"], "0.93.0")
+        self.assertEqual(len(mapping), 1)
 
     def test_unrelated_plans_are_preserved(self):
         self.tree["resources"].append({"$schema": draft.schema("plan"), "id": PLAN + "other", "product": PRODUCT,
@@ -192,12 +195,12 @@ class AzureDraftUpdateTests(unittest.TestCase):
         checks = service.expectations(payload, self.tree)
         self.assertTrue(any(c["selector"].get("id") == PLAN + "other" for c in checks))
 
-    def test_can_create_overviews_without_a_baseline(self):
+    def test_update_never_creates_overviews_without_a_baseline(self):
         self.tree["resources"] = [r for r in self.tree["resources"] if service.kind(r) not in {
             "plan", "plan-listing", "price-and-availability-plan", "virtual-machine-plan-technical-configuration"}]
         payload, mapping = service.build(self.tree, ITEM, ["0.92.3"], "test1234")
-        self.assertTrue(mapping[0]["created"])
-        self.assertEqual(len(payload["resources"]), 3)
+        self.assertEqual(mapping, [])
+        self.assertEqual(len(payload["resources"]), 1)
 
     def test_closed_scope_rejects_injected_changes(self):
         for field, value in (("lifecycleState", "deleted"), ("extra", True)):
@@ -210,7 +213,7 @@ class AzureDraftUpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unauthorized"):
             service.validate(payload, self.tree, ITEM, self.values, "test1234")
 
-    def test_rejects_identity_published_and_uploaded_image(self):
+    def test_rejects_foreign_or_published_targets_and_preserves_uploaded_images(self):
         with self.assertRaisesRegex(ValueError, "identity"):
             service.build(self.tree, ITEM, self.values, "other123")
         self.tree["resources"].append({"$schema": draft.schema("submission"), "target": {"targetType": "live"}})
@@ -218,8 +221,8 @@ class AzureDraftUpdateTests(unittest.TestCase):
             service.build(self.tree, ITEM, self.values, "test1234")
         self.tree["resources"].pop()
         setup.resource(self.tree, "virtual-machine-plan-technical-configuration", plan=PLAN)["vmImageVersions"] = [{"versionNumber": "1.0.0"}]
-        with self.assertRaisesRegex(ValueError, "uploaded images"):
-            service.build(self.tree, ITEM, self.values, "test1234")
+        payload, _ = service.build(self.tree, ITEM, self.values, "test1234")
+        self.assertFalse(any(service.kind(row) == "virtual-machine-plan-technical-configuration" for row in payload["resources"]))
 
     def test_hash_only_receipt_and_multiplan_readback(self):
         checks = service.expectations(self.payload, self.tree)

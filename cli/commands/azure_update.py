@@ -161,6 +161,7 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                           "verificationExpectations": service.verification_expectations(payload, tree),
                           "logoSourceSha256": target_row.get("logoSourceSha256"),
                           "customerLeads": target_row.get("customerLeads"),
+                          "planStructure": target_row.get("planStructure", {}),
                           "requestState": "prepared-outcome-unknown"}
                 result["targets"].append(record)
                 persist()  # Current execution receipt, not a future execution gate.
@@ -174,6 +175,8 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                 record.update({**response, "requestState": "accepted"})
                 persist()
             result["status"] = "SUBMITTED"
+            result["planStructureAdjustmentRequired"] = any(
+                row.get("planStructure", {}).get("structureAdjustmentRequired") for row in result["targets"])
             persist()
             click.echo(json.dumps(result, indent=2))
     except (ValueError, OSError, azure_market.InventoryError) as error:
@@ -209,7 +212,8 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
             fields_verified = checked.get("resourceFieldsVerified") or (
                 checked.get("nonSecretFieldsVerified") and checked.get("maskedSecretFields"))
             return checked.get("jobStatus") != "completed" or (
-                checked.get("jobValidationPassed") and not fields_verified)
+                (checked.get("jobValidationPassed") or checked.get("onlyImagePrerequisitesFailed"))
+                and not fields_verified)
 
         records = []
         for record in result["targets"]:
@@ -240,8 +244,16 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
             if remote:
                 remote.save(record["offerId"], checked)
         result["targets"] = records
+        result["planStructureAdjustmentRequired"] = any(
+            row.get("planStructure", {}).get("structureAdjustmentRequired") for row in records)
         if any(row.get("jobStatus") != "completed" for row in records):
             result["status"] = "PENDING"
+        elif all(row.get("draftSavedImageRequired") or (
+                row.get("jobValidationPassed") and (row.get("resourceFieldsVerified") or (
+                    row.get("nonSecretFieldsVerified") and row.get("maskedSecretFields")))) for row in records) and any(
+                row.get("draftSavedImageRequired") for row in records):
+            result["status"] = "DRAFT_SAVED_IMAGE_REQUIRED"
+            result["publicationReady"] = False
         elif all(row.get("jobValidationPassed") and row.get("nonSecretFieldsVerified") for row in records) and any(
                 row.get("maskedSecretFields") for row in records):
             result["status"] = "VERIFIED_WITH_MASKED_SECRETS"

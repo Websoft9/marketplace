@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from . import azure_draft as draft, azure_draft_plan as plans, azure_draft_setup as setup
 from .offer import digest, display_version, format_template
+from . import azure_plan_mapping as plan_mapping
 
 
 class PreflightError(ValueError):
@@ -98,12 +99,6 @@ def explicit_versions(values):
     return result
 
 
-def version_plan_id(version):
-    # Include a hash to avoid collisions such as 1.2 versus 1-2 and long releases.
-    slug = re.sub(r"[^a-z0-9]+", "-", version.casefold()).strip("-")
-    return f"v-{slug[:35]}-{digest(version)[:8]}"
-
-
 def render_plans(item, values, template_path=draft.TEMPLATE):
     versions = explicit_versions(values)
     # The display is the clean two-component version unless two distinct
@@ -116,7 +111,7 @@ def render_plans(item, values, template_path=draft.TEMPLATE):
     template, roots = draft.template_context(item, template_path=template_path)
     source = template["draftSetup"]["plan"]
     result = []
-    for version in versions:
+    for index, version in enumerate(versions):
         display = display_version(version)
         if display_counts[display] > 1:
             display = version
@@ -131,7 +126,7 @@ def render_plans(item, values, template_path=draft.TEMPLATE):
         draft.warn_copy_style(text.values())
         if not re.search(r"(?<![A-Za-z0-9])" + re.escape(display) + r"(?![A-Za-z0-9.])", text["name"]):
             raise ValueError("each plan name must contain its application display version")
-        result.append({"id": version_plan_id(version), "version": version,
+        result.append({"id": plan_mapping.slot_id(index), "version": version,
                        "displayVersion": display, **text})
     return result
 
@@ -159,14 +154,15 @@ def prepare(offer_id, item, values, token, timeout=60, context=None):
     tree = plans.get_target(offer_id, token, timeout, expected_trademark=item["trademark"])
     if context is not None:
         context.verified_identity = (offer_id, tree["root"], item["trademark"])
-    payload, mapping = build(tree, item, values, offer_id)
+    structure = {}
+    payload, mapping = build(tree, item, values, offer_id, plan_report=structure)
     metadata = {"platform": draft.PLATFORM, "offerId": offer_id, "app": item["id"],
                 "productId": tree["root"], "payloadHash": digest(payload), "snapshotHash": snapshot(tree),
-                "plans": mapping, "imageCapabilitiesVerified": False, "published": False}
+                "plans": mapping, "planStructure": structure, "imageCapabilitiesVerified": False, "published": False}
     return tree, payload, metadata
 
 
-def build(tree, item, values, offer_id):
+def build(tree, item, values, offer_id, *, plan_report=None):
     if not draft.OFFER_ID.fullmatch(offer_id) or tree.get("target") != {"targetType": "draft"}:
         raise ValueError("update requires an identified draft")
     product = setup.resource(tree, "product")
@@ -178,9 +174,6 @@ def build(tree, item, values, offer_id):
     if any(kind(row) == "submission" and row.get("target", {}).get("targetType") != "draft"
            for row in tree["resources"]):
         raise ValueError("update only supports never-published drafts")
-    if any(kind(row) == "virtual-machine-plan-technical-configuration" and row.get("vmImageVersions")
-           for row in tree["resources"]):
-        raise ValueError("version-plan update does not support drafts with uploaded images")
     generated = render_plans(item, values)
     listing = setup.resource(tree, "listing", kind="azureVM", languageId="en-us")
     authored = draft.build(item, offer_id, version_options=explicit_versions(values))["resources"][1]
@@ -188,61 +181,28 @@ def build(tree, item, values, offer_id):
     updated.update({k: v for k, v in authored.items() if k not in {"$schema", "resourceName", "product"}})
     updated["$schema"] = draft.schema("listing")
     rows = [updated]
-    existing = {row["identity"]["externalId"]: row for row in tree["resources"] if kind(row) == "plan"}
-    if len(existing) != sum(kind(row) == "plan" for row in tree["resources"]):
-        raise ValueError("duplicate plan identities")
-    baseline = existing.get("standard")
-    baseline_version = None
-    if baseline and generated:
-        old_copy = setup.resource(tree, "plan-listing", plan=baseline["id"], kind="azureVM-plan", languageId="en-us")
-        old_name = old_copy.get("name", "")
-        legacy = {f"{item['trademark']} Self-Hosted", f"{item['trademark']} on Azure"}
-        if old_name in legacy:
-            baseline_version = generated[0]["version"]
-        else:
-            # A previously versioned standard plan stays pinned when new releases arrive.
-            title_trademark = draft.template_context(item)[1]["branding"]["titleTrademark"]
-            for rendered in generated:
-                # Match the display label, while still accepting a previously
-                # saved patch release such as 0.92.3 for the 0.92 Plan.
-                if re.match(re.escape(title_trademark) + r"\s+[vV]?"
-                            + re.escape(rendered["displayVersion"]) + r"(?:[.\s]|$)", old_name):
-                    baseline_version = rendered["version"]
-                    break
+    assignments, structure = plan_mapping.match(tree, item["id"], generated, offer_id)
     mapping = []
-    for index, rendered in enumerate(generated):
-        external_id = rendered["id"]
-        current = existing.get(external_id)
-        # Retain the pre-existing standard plan ID; never delete/recreate a plan.
-        if rendered["version"] == baseline_version and current is None:
-            current, external_id = baseline, "standard"
+    for rendered, current in assignments:
+        external_id = current["identity"]["externalId"]
         text = {field: rendered[field] for field in draft.PLAN_FIELDS}
-        if current:
-            if current.get("lifecycleState"):
-                raise ValueError("cannot update a plan with a lifecycle state")
-            plan = clean(current)
-            plan.update({"$schema": draft.schema("plan"), "alias": text["name"]})
+        plan = clean(current)
+        plan.pop("lifecycleState", None)
+        plan.update({"$schema": draft.schema("plan"), "alias": text["name"]})
+        try:
             plan_copy = clean(setup.resource(tree, "plan-listing", plan=current["id"], kind="azureVM-plan", languageId="en-us"))
-            plan_copy.update({"$schema": draft.schema("plan-listing"), **text})
-            rows.extend([plan, plan_copy])
-        else:
-            ref = "versionPlan" + str(index)
-            rows.extend([
-                {"$schema": draft.schema("plan"), "resourceName": ref, "product": tree["root"],
-                 "identity": {"externalId": external_id}, "alias": text["name"], "azureRegions": ["azureGlobal"]},
-                {"$schema": draft.schema("plan-listing"), "resourceName": ref + "Listing", "product": tree["root"],
-                 "plan": {"resourceName": ref}, "kind": "azureVM-plan", "languageId": "en-us", **text},
-            ])
-            if baseline:
-                # New plans inherit the offer's existing settings, not another offer's.
-                for resource_type, suffix in (("price-and-availability-plan", "Pricing"),
-                                              ("virtual-machine-plan-technical-configuration", "Technical")):
-                    clone = clean(setup.resource(tree, resource_type, plan=baseline["id"]))
-                    clone.pop("id", None)
-                    clone.update({"$schema": draft.schema(resource_type), "resourceName": ref + suffix,
-                                  "plan": {"resourceName": ref}})
-                    rows.append(clone)
-        mapping.append({"id": external_id, "version": rendered["version"], "name": text["name"], "created": current is None})
+        except ValueError:
+            structure["updatedPlans"] = [entry for entry in structure["updatedPlans"] if entry["slot"] != rendered["id"]]
+            structure["skippedPlans"].append({"slot": rendered["id"], "planId": external_id,
+                                              "version": rendered["version"], "reason": "incomplete-plan-listing"})
+            structure["structureAdjustmentRequired"] = True
+            continue
+        plan_copy.update({"$schema": draft.schema("plan-listing"), **text})
+        rows.extend([plan, plan_copy])
+        mapping.append({"id": external_id, "slot": rendered["id"], "version": rendered["version"],
+                        "name": text["name"], "created": False})
+    if plan_report is not None:
+        plan_report.update(structure)
     return {"$schema": draft.schema("configure"), "resources": rows}, mapping
 
 

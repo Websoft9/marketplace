@@ -186,7 +186,8 @@ def logos(tree, url):
     return rows
 
 
-def build(tree, state, external, item, values, mode, contacts=None, audience=None, markets=None, leads_connection=None):
+def build(tree, state, external, item, values, mode, contacts=None, audience=None, markets=None, leads_connection=None,
+          *, plan_report=None):
     if mode not in MODES or state not in {"draft", "published"}:
         raise ValueError("unsupported update mode or publication state")
     template = read_json(draft.TEMPLATE)
@@ -220,20 +221,13 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     leads = azure_leads.resource(tree, leads_connection)
     rows = [listing, product, prop, availability, reseller, commercial, leads]
     if state == "draft":
-        existing = sorted((row for row in tree["resources"] if updates.kind(row) == "plan"),
-                          key=lambda row: (row["identity"]["externalId"] != "standard", row["identity"]["externalId"]))
-        ids = [row["identity"]["externalId"] for row in existing]
-        if len(ids) != len(set(ids)):
-            raise ValueError("duplicate plan identities")
+        assignments, structure = updates.plan_mapping.match(tree, item["id"], generated, external)
         settings = template["planConfiguration"]
-        # Rewrite every existing overview using CURRENT releases, never parse or
-        # pin an old draft version. Surplus plans use the first current release.
-        # With no explicit release, refresh offer-level copy and leave plans as-is.
-        for index in range(max(len(existing), len(generated)) if generated else 0):
-            rendered = generated[index] if index < len(generated) else generated[0]
+        for rendered, current in assignments:
             text = {key: rendered[key] for key in draft.PLAN_FIELDS}
-            if index < len(existing):
-                plan = updates.clean(existing[index])
+            external_id = current["identity"]["externalId"]
+            try:
+                plan = updates.clean(current)
                 plan.pop("lifecycleState", None)
                 ref = plan["id"]
                 plan.update({"$schema": draft.schema("plan"), "alias": text["name"], "azureRegions": ["azureGlobal"]})
@@ -241,38 +235,27 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
                 price = edit(tree, "price-and-availability-plan", plan=ref)
                 technical = edit(tree, "virtual-machine-plan-technical-configuration", plan=ref)
                 if technical.get("vmImageVersions") and technical.get("skus") != [
-                        {"imageType": settings["imageType"], "skuId": "standard", "securityType": settings["securityType"]}]:
+                        {"imageType": settings["imageType"], "skuId": external_id, "securityType": settings["securityType"]}]:
                     raise ValueError("existing image SKU differs from template; image migration is not authorized")
-            else:
-                external_id = "standard" if not existing and index == 0 else rendered["id"]
-                if external_id in ids:
-                    raise ValueError("new version plan id collides with an existing plan")
-                ids.append(external_id)
-                name = "updatePlan" + str(index)
-                ref = {"resourceName": name}
-                plan = {"$schema": draft.schema("plan"), "resourceName": name,
-                        "product": tree["root"], "identity": {"externalId": external_id},
-                        "alias": text["name"], "azureRegions": ["azureGlobal"]}
-                listing = {"$schema": draft.schema("plan-listing"), "product": tree["root"],
-                           "plan": ref, "kind": "azureVM-plan", "languageId": "en-us"}
-                baseline = (setup.resource(tree, "price-and-availability-plan", plan=existing[0]["id"])
-                            if existing else {"markets": markets})
-                if not baseline.get("markets"):
-                    raise ValueError("new plan markets require confirmed configuration")
-                price = {"$schema": draft.schema("price-and-availability-plan"), "product": tree["root"],
-                         "plan": ref, "visibility": "visible", "markets": copy.deepcopy(baseline["markets"]),
-                         "audience": "public", "privateAudiences": []}
-                technical = {"$schema": draft.schema("virtual-machine-plan-technical-configuration"),
-                             "product": tree["root"], "plan": ref, "vmImageVersions": []}
+                if "cn" in price.get("markets", []):
+                    raise ValueError("paid VM plan includes China; market review required")
+            except ValueError:
+                structure["updatedPlans"] = [entry for entry in structure["updatedPlans"] if entry["slot"] != rendered["id"]]
+                structure["skippedPlans"].append({"slot": rendered["id"], "planId": external_id,
+                                                  "version": rendered["version"],
+                                                  "reason": "incomplete-or-incompatible-plan-resources"})
+                structure["structureAdjustmentRequired"] = True
+                continue
             listing.update(text)
             price.update({key: copy.deepcopy(settings[key]) for key in ("pricing", "trial", "softwareReservation")})
-            if "cn" in price.get("markets", []):
-                raise ValueError("paid VM plan includes China; market review required")
             technical.update({key: copy.deepcopy(settings[key]) for key in
                               ("operatingSystem", "recommendedVmSizes", "openPorts", "vmProperties")})
-            technical["skus"] = [{"imageType": settings["imageType"], "skuId": "standard",
+            technical.setdefault("vmImageVersions", [])
+            technical["skus"] = [{"imageType": settings["imageType"], "skuId": external_id,
                                    "securityType": settings["securityType"]}]
             rows.extend([plan, listing, price, technical])
+        if plan_report is not None:
+            plan_report.update(structure)
     if template["draftSetup"]["logoUrl"] != setup.LOGO_URL:
         raise ValueError("template logo source requires review before update")
     rows.extend(logos(tree, template["draftSetup"]["logoUrl"]))
@@ -284,10 +267,21 @@ def validate_scope(rows, state):
     if state not in {"draft", "published"}:
         raise ValueError("unsupported publication state")
     allowed = OFFER_RESOURCES | PLAN_RESOURCES if state == "draft" else OFFER_RESOURCES
+    plans = {row.get("id", row.get("resourceName")): row.get("identity", {}).get("externalId")
+             for row in rows if updates.kind(row) == "plan"}
     for row in rows:
         if (updates.kind(row) not in allowed or "lifecycleState" in row
-                or (state == "published" and "plan" in row)):
+                or (state == "published" and "plan" in row)
+                or (updates.kind(row) in PLAN_RESOURCES and (
+                    not isinstance(row.get("id"), str) or "resourceName" in row or isinstance(row.get("plan"), dict)))):
             raise ValueError("offer update contains a forbidden resource or lifecycle write")
+        if updates.kind(row) == "virtual-machine-plan-technical-configuration":
+            ref = row.get("plan")
+            if isinstance(ref, dict):
+                ref = ref.get("resourceName")
+            external = plans.get(ref)
+            if not external or not any(sku.get("skuId") == external for sku in row.get("skus", [])):
+                raise ValueError("technical SKU must match its plan external ID")
 
 
 PUBLIC_FIELDS = {
@@ -330,14 +324,15 @@ def source_hash(item, values, mode, identities):
     return digest({"item": item, "versions": values, "mode": mode, "identities": identities,
                     "template": read_json(draft.TEMPLATE), "vendor": read_json(draft.DATA / "vendor.json"),
                     "specialCases": read_json(draft.SPECIAL_CASES), "catalogFallbacks": read_json(draft.CATALOG_FALLBACKS),
-                   "marketCatalog": read_json(MARKET_CATALOG)})
+                   "marketCatalog": read_json(MARKET_CATALOG),
+                   "planMappings": updates.plan_mapping.configuration()})
 
 
 def overwrite_hash(payload):
     """Bind authored values, not old draft values, IDs or preserved fields.
 
-    Duplicate release copies in surplus plans do not change the approved values.
-    New resource IDs allocated by a previous save do not invalidate an overwrite.
+    Plan values are bound to their explicitly mapped external IDs. Unmatched
+    surplus resources are not authored and never affect the overwrite projection.
     """
     template = read_json(draft.TEMPLATE)
     fields = {
@@ -357,25 +352,49 @@ def overwrite_hash(payload):
         "virtual-machine-plan-technical-configuration": {
             "operatingSystem", "recommendedVmSizes", "openPorts", "vmProperties", "skus"},
     }
-    values = {digest({"resource": updates.kind(row), "fields": {
-        key: row.get(key) for key in fields[updates.kind(row)]}}) for row in payload["resources"]}
+    values = set()
+    plans = {row.get("id", row.get("resourceName")): row["identity"]["externalId"]
+             for row in payload["resources"] if updates.kind(row) == "plan"}
+    for row in payload["resources"]:
+        kind = updates.kind(row)
+        authored = {key: row.get(key) for key in fields[kind]}
+        if kind == "plan":
+            authored["planIdentity"] = row["identity"]["externalId"]
+        elif "plan" in row:
+            ref = row["plan"]
+            authored["planIdentity"] = plans[ref["resourceName"] if isinstance(ref, dict) else ref]
+        values.add(digest({"resource": kind, "fields": authored}))
     return digest(sorted(values))
 
 
 def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas=None,
                   leads_connection=None, lead_metadata=None):
-    config, audience, markets = template_config(
-        need_markets=(state == "draft" and bool(updates.explicit_versions(values))
-                      and not any(updates.kind(row) == "plan" for row in tree["resources"])))
+    config, audience, markets = template_config(need_markets=False)
     if leads_connection is None:
         leads_connection, lead_metadata = azure_leads.connection(timeout)
-    payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection)
+    structure = {}
+    payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection,
+                                  plan_report=structure)
+    documents = schemas if schemas is not None else {}
+    if state == "draft":
+        for entry in list(structure["updatedPlans"]):
+            plan = setup.resource(payload, "plan", identity={"externalId": entry["planId"]})
+            group = [row for row in payload["resources"] if row.get("id") == plan["id"] or row.get("plan") == plan["id"]]
+            try:
+                setup.validate_current_schemas({"$schema": draft.schema("configure"), "resources": group}, timeout,
+                                                documents=documents)
+            except ValueError:
+                payload["resources"] = [row for row in payload["resources"] if row not in group]
+                structure["updatedPlans"].remove(entry)
+                structure["skippedPlans"].append({**entry, "reason": "plan-schema-validation-failed"})
+                structure["structureAdjustmentRequired"] = True
     validate_scope(payload["resources"], state)
-    setup.validate_current_schemas(payload, timeout, documents=schemas if schemas is not None else {})
+    setup.validate_current_schemas(payload, timeout, documents=documents)
     metadata = {"offerId": external, "productId": tree["root"], "publicationState": state,
                 "snapshotHash": updates.snapshot(tree), "payloadHash": digest(payload),
                 "overwriteHash": overwrite_hash(payload), "changes": changes(payload, tree),
                 "recommendedPlans": recommended if state == "published" else [],
+                "planStructure": structure if state == "draft" else {"planWritesAllowed": False},
                 **setup.fetch_logo(timeout), "customerLeads": lead_metadata}
     return metadata, payload
 
@@ -506,6 +525,23 @@ def verify_record(record, token, timeout=60):
                    "nonSecretFieldsVerified": bool(record.get("verificationExpectations")) and not mismatches,
                    "maskedSecretFields": masked_secrets,
                    "fieldMismatches": sorted(set(mismatches)), "targetType": "draft", "publicationRequested": False})
+    result["offerFieldsVerified"] = any(
+        entry["selector"]["resource"] in OFFER_RESOURCES for entry in record.get("verificationExpectations", [])) and not any(
+        mismatch.split(".", 1)[0] in OFFER_RESOURCES for mismatch in mismatches)
+    result["planFieldsVerified"] = any(
+        entry["selector"]["resource"] in PLAN_RESOURCES for entry in record.get("verificationExpectations", [])) and not any(
+        mismatch.split(".", 1)[0] in PLAN_RESOURCES for mismatch in mismatches)
+    edited_technical = [expectation for expectation in record.get("verificationExpectations", [])
+                        if expectation["selector"]["resource"] == "virtual-machine-plan-technical-configuration"
+                        and not expectation.get("preservedHash")]
+    image_upload_deferred = bool(edited_technical) and all(
+        expectation["fieldHashes"].get("vmImageVersions") == digest([]) for expectation in edited_technical)
+    result["draftSavedImageRequired"] = bool(
+        status.get("jobResult") == "failed" and status.get("onlyImagePrerequisitesFailed")
+        and image_upload_deferred and result["nonSecretFieldsVerified"])
+    if result["draftSavedImageRequired"]:
+        result["publicationReady"] = False
+        result["warning"] = "Draft fields were saved and verified; a valid VM image is still required before publication."
     return result
 
 
@@ -517,12 +553,30 @@ def markdown(plan):
     for target_row in plan["targets"]:
         lines += [f"### {target_row['offerId']} ({target_row['publicationState']})", ""]
         if target_row["publicationState"] == "draft":
-            lines += ["Full template refresh, including all existing plan overviews; old draft versions do not pin copy.",
+            lines += ["Full offer refresh and exact mapped existing-plan updates only; no automatic plan creation or deletion.",
                       "Contacts, CSP, preview audience, commercial setup, pricing, technical settings and logos are refreshed. Existing VM images are preserved.", ""]
         else:
             lines += ["Full offer template refresh in both update modes: alias, English listing, contacts, CSP, terms, categories, preview audience, commercial setup, customer leads, reseller and logos.",
                       "Preview audiences are replaced with the single reviewed VMLab subscription; contract amendments are cleared.",
                       "No plan will be created or updated (including pricing and technical configuration).", ""]
+        structure = target_row.get("planStructure", {})
+        if "expectedPlanCount" in structure:
+            lines += ["#### Plan mapping / structure", "",
+                      f"Selected versions: {structure['expectedPlanCount']}; existing plans: {structure['existingPlanCount']}.", ""]
+            for entry in structure["updatedPlans"]:
+                lines += [f"- Update `{entry['slot']}` → `{entry['planId']}` with version `{entry['version']}`."]
+            for entry in structure["missingPlans"]:
+                lines += [f"- Missing `{entry['slot']}` → `{entry['planId']}`; not created."]
+            for key, label in (("surplusPlans", "Surplus"), ("unmappedPlans", "Unmapped")):
+                for plan_id in structure[key]:
+                    lines += [f"- {label} plan `{plan_id}`: preserved, not updated or deleted."]
+            for entry in structure["skippedPlans"]:
+                lines += [f"- Skip `{entry['slot']}` → `{entry['planId']}`: `{entry['reason']}`."]
+            if structure["structureAdjustmentRequired"]:
+                lines += ["", "**Plan structure needs manual review. Offer-level updates still proceed; no structural change is submitted.**"]
+            if structure["noExplicitVersions"]:
+                lines += ["No explicit release selected; all plans remain untouched."]
+            lines += [""]
         if target_row.get("customerLeads"):
             info = target_row["customerLeads"]
             lines += [f"Customer leads: Azure Table, account `{info['storageAccountName']}`, runtime `{info.get('storageKeyName', 'key1')}`. "

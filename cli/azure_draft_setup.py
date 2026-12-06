@@ -128,8 +128,9 @@ def prepare(offer_id, token, timeout=60, *, item=None, values=None):
     rendered_plans = azure_draft_update.render_plans(item, values or [])
     if not rendered_plans:
         raise ValueError("setup requires an explicit non-commercial application release")
-    rendered = rendered_plans[0]
-    setup["plan"] = {"id": "standard", **{field: rendered[field] for field in draft.PLAN_FIELDS}}
+    setup["plans"] = [{"id": rendered["id"], **{field: rendered[field] for field in draft.PLAN_FIELDS}}
+                      for rendered in rendered_plans]
+    setup["plan"] = setup["plans"][0]
     logo_metadata = fetch_logo(timeout)
     from . import azure_leads
     leads_connection, lead_metadata = azure_leads.connection(timeout)
@@ -138,6 +139,9 @@ def prepare(offer_id, token, timeout=60, *, item=None, values=None):
                 "metadataSource": "vendor.json", "app": item["id"], "contactsIncluded": True,
                 "previewSubscriptionCount": 1, "categories": setup["categories"],
                 "termsConditions": setup["termsConditions"], "planId": setup["plan"]["id"],
+                "planIds": [plan["id"] for plan in setup["plans"]],
+                "planSlots": [{"slot": plan["id"], "planId": plan["id"], "version": plan["version"]}
+                              for plan in rendered_plans],
                 "payloadHash": digest(payload), "snapshotHash": azure_offer_update.updates.snapshot(target),
                 "customerLeads": lead_metadata, **logo_metadata}
     return payload, metadata
@@ -148,7 +152,7 @@ def build(target, contacts, audience, setup, leads_connection=None):
     listing = resource(target, "listing", kind="azureVM", languageId="en-us")
     properties = resource(target, "property", kind="azureVM")
     availability = resource(target, "price-and-availability-offer")
-    plan = setup["plan"]
+    plans = setup.get("plans", [setup["plan"]])
     if any(r.get("$schema", "").split("/")[-2] == "plan" for r in target["resources"]):
         raise ValueError("target already has plans; refusing to create or overwrite plan overview")
     payload = {"$schema": draft.schema("configure"), "resources": [
@@ -158,12 +162,16 @@ def build(target, contacts, audience, setup, leads_connection=None):
          "$schema": draft.schema("listing"), **copy.deepcopy(contacts)},
         {"$schema": draft.schema("price-and-availability-offer"), "id": availability["id"],
          "product": product_id, "previewAudiences": [copy.deepcopy(audience)]},
-        {"$schema": draft.schema("plan"), "resourceName": "setupPlan", "product": product_id,
-         "identity": {"externalId": plan["id"]}, "alias": plan["name"], "azureRegions": ["azureGlobal"]},
-        {"$schema": draft.schema("plan-listing"), "resourceName": "setupPlanListing", "product": product_id,
-         "plan": {"resourceName": "setupPlan"}, "kind": "azureVM-plan", "languageId": "en-us",
-         "name": plan["name"], "summary": plan["summary"], "description": plan["description"]},
     ]}
+    for index, plan in enumerate(plans):
+        ref = "setupPlan" if index == 0 else f"setupPlan{index + 1}"
+        payload["resources"].extend([
+            {"$schema": draft.schema("plan"), "resourceName": ref, "product": product_id,
+             "identity": {"externalId": plan["id"]}, "alias": plan["name"], "azureRegions": ["azureGlobal"]},
+            {"$schema": draft.schema("plan-listing"), "resourceName": ref + "Listing", "product": product_id,
+             "plan": {"resourceName": ref}, "kind": "azureVM-plan", "languageId": "en-us",
+             **{field: plan[field] for field in draft.PLAN_FIELDS}},
+        ])
     # Send the authorized source URL: Product Ingestion ingests the bytes into its asset store.
     for logo_type in LOGO_TYPES:
         payload["resources"].append({"$schema": draft.schema("listing-asset"), "product": product_id,
@@ -191,7 +199,8 @@ def build(target, contacts, audience, setup, leads_connection=None):
 def validate(payload, product_id):
     if not azure._PRODUCT_ID.fullmatch(product_id) or payload.get("$schema") != draft.schema("configure"):
         raise ValueError("invalid setup product or configure schema")
-    if set(payload) != {"$schema", "resources"} or len(payload["resources"]) != 11:
+    count = sum(row.get("$schema") == draft.schema("plan") for row in payload.get("resources", []))
+    if set(payload) != {"$schema", "resources"} or not count or len(payload["resources"]) != 9 + 2 * count:
         raise ValueError("setup requires exactly the authorized resources")
     fields = {
         "property": {"$schema", "id", "product", "kind", "termsConditions", "termsOfUseUrl", "termsOfUse",
@@ -206,15 +215,16 @@ def validate(payload, product_id):
     }
     fields["listing"] |= {key for key in ("cloudSolutionProviderContact", "cloudSolutionProviderMarketingMaterials")
                           if key in payload["resources"][1]}
-    expected_kinds = ["property", "listing", "price-and-availability-offer", "plan", "plan-listing"] + ["listing-asset"] * 3
-    for row, kind in zip(payload["resources"][:8], expected_kinds):
+    end = 3 + 2 * count
+    expected_kinds = ["property", "listing", "price-and-availability-offer"] + ["plan", "plan-listing"] * count + ["listing-asset"] * 3
+    for row, kind in zip(payload["resources"][:end + 3], expected_kinds):
         if row.get("$schema") != draft.schema(kind) or set(row) != fields[kind] or row.get("product") != product_id:
             raise ValueError("setup contains an unauthorized resource or field")
         if "id" in row:
             owned_prefix = kind + "/" + product_id.split("/", 1)[1]
             if row["id"] != owned_prefix and not row["id"].startswith(owned_prefix + "/"):
                 raise ValueError("setup resource belongs to another product")
-    prop, listing, availability, plan, plan_listing = payload["resources"][:5]
+    prop, listing, availability = payload["resources"][:3]
     if (prop["termsConditions"] != "standardMicrosoft" or prop["termsOfUseUrl"] or prop["termsOfUse"]
             or prop["standardContractAmendment"] or prop["customAmendments"]):
         raise ValueError("only unamended Microsoft standard contract is authorized")
@@ -230,17 +240,22 @@ def validate(payload, product_id):
     if (len(availability["previewAudiences"]) != 1 or availability["previewAudiences"][0].get("type") != "subscription"
             or not draft.JOB_ID.fullmatch(str(availability["previewAudiences"][0].get("id", "")))):
         raise ValueError("setup requires exactly one preview subscription")
-    if (plan["identity"] != {"externalId": "standard"} or plan["resourceName"] != "setupPlan"
-            or plan["azureRegions"] != ["azureGlobal"] or plan_listing["plan"] != {"resourceName": "setupPlan"}
-            or plan_listing["kind"] != "azureVM-plan" or plan_listing["languageId"] != "en-us"):
-        raise ValueError("unexpected plan overview")
-    draft.validate_plan_listing(plan_listing)
-    for row, logo_type in zip(payload["resources"][5:8], LOGO_TYPES):
+    from .azure_plan_mapping import slot_id
+    for index in range(count):
+        plan, plan_listing = payload["resources"][3 + index * 2:5 + index * 2]
+        ref = "setupPlan" if index == 0 else f"setupPlan{index + 1}"
+        if (plan["identity"] != {"externalId": slot_id(index)} or plan["resourceName"] != ref
+                or plan["azureRegions"] != ["azureGlobal"] or plan_listing["plan"] != {"resourceName": ref}
+                or plan_listing["resourceName"] != ref + "Listing"
+                or plan_listing["kind"] != "azureVM-plan" or plan_listing["languageId"] != "en-us"):
+            raise ValueError("unexpected plan overview")
+        draft.validate_plan_listing(plan_listing)
+    for row, logo_type in zip(payload["resources"][end:end + 3], LOGO_TYPES):
         if (row["type"] != logo_type or row["url"] != LOGO_URL or row["listing"] != listing["id"]
                 or row["kind"] != "azure" or row["languageId"] != "en-us"):
             raise ValueError("unauthorized logo source or target")
     template = read_json(draft.TEMPLATE)
-    for row, kind, config in zip(payload["resources"][8:10], ("commercial-marketplace-setup", "reseller"),
+    for row, kind, config in zip(payload["resources"][end + 3:end + 5], ("commercial-marketplace-setup", "reseller"),
                                  (commercial_configuration(template), template["resellConfiguration"])):
         allowed = ({"$schema", "product", "id", "sellThroughMicrosoft", "requestPrivateOfferEnabled",
                     "useMicrosoftLicenseManagementService", "requireLicenseForInstall"}
@@ -251,7 +266,7 @@ def validate(payload, product_id):
                                         or row["id"].startswith(kind + "/" + product_id.split("/", 1)[1] + "/")))):
             raise ValueError("unauthorized offer configuration resource")
     from . import azure_leads
-    leads = payload["resources"][10]
+    leads = payload["resources"][end + 5]
     permitted = {"$schema", "id", "product", "leadDestination", "tableLeadConfiguration"}
     if (set(leads) - permitted or leads.get("$schema") != draft.schema("customer-leads")
             or leads.get("product") != product_id or leads.get("leadDestination") != "table"
@@ -310,6 +325,8 @@ def validate_current_schemas(payload, timeout=60, documents=None):
 def verification_expectations(payload):
     """Persist hashes of copied fields, never the contacts or subscription values."""
     output = []
+    plans = {row["resourceName"]: row["identity"]["externalId"] for row in payload["resources"]
+             if row["$schema"].split("/")[-2] == "plan"}
     for row in payload["resources"]:
         kind = row["$schema"].split("/")[-2]
         selector = {"resource": kind}
@@ -317,6 +334,13 @@ def verification_expectations(payload):
             selector["type"] = row["type"]
         if kind == "plan":
             selector["externalId"] = row["identity"]["externalId"]
+        if kind == "plan-listing":
+            if isinstance(row["plan"], dict):
+                selector["planExternalId"] = plans[row["plan"]["resourceName"]]
+            else:
+                selector["plan"] = row["plan"]
+        if kind in {"listing", "plan-listing"}:
+            selector.update({key: row[key] for key in ("kind", "languageId")})
         fields = {k: digest(v) for k, v in row.items()
                   if k not in {"$schema", "resourceName", "product", "plan", "url"}
                   and not (kind == "customer-leads" and k == "tableLeadConfiguration")}
@@ -345,6 +369,14 @@ def verify(job_id, product_id, expectations, token, timeout=60, source_sha256=No
             rows = [r for r in rows if r.get("type") == selector["type"]]
         if "externalId" in selector:
             rows = [r for r in rows if r.get("identity", {}).get("externalId") == selector["externalId"]]
+        if "planExternalId" in selector:
+            plan = resource(tree, "plan", identity={"externalId": selector["planExternalId"]})
+            rows = [r for r in rows if r.get("plan") == plan["id"]]
+        if "plan" in selector:
+            rows = [r for r in rows if r.get("plan") == selector["plan"]]
+        for key in ("kind", "languageId"):
+            if key in selector:
+                rows = [r for r in rows if r.get(key) == selector[key]]
         if len(rows) != 1:
             raise ValueError("setup read-back has missing or ambiguous resources")
         row = rows[0]
@@ -367,11 +399,16 @@ def verify(job_id, product_id, expectations, token, timeout=60, source_sha256=No
             elif digest(value) != expectation["leadConnectionHash"]:
                 raise ValueError("setup read-back mismatch: customer-leads.connection")
     plans = [r for r in tree["resources"] if r.get("$schema", "").split("/")[-2] == "plan"]
-    if len(plans) != 1:
-        raise ValueError("setup did not create exactly one plan")
+    expected_plans = {entry["selector"]["externalId"] for entry in expectations
+                      if entry["selector"]["resource"] == "plan"}
+    if (len(plans) != len(expected_plans)
+            or {row.get("identity", {}).get("externalId") for row in plans} != expected_plans):
+        raise ValueError("setup did not create exactly the selected stable plan slots")
+    durable_ids = {row["identity"]["externalId"]: row["id"] for row in plans}
     result.update({"targetType": "draft", "setupVerified": not masked_secrets,
                    "setupNonSecretFieldsVerified": True, "maskedSecretFields": masked_secrets,
-                   "planDurableId": plans[0]["id"], "logosVerified": len(LOGO_TYPES)})
+                   "planDurableId": durable_ids["standard"], "planDurableIds": durable_ids,
+                   "logosVerified": len(LOGO_TYPES)})
     if source_sha256 is not None:
         if not re.fullmatch(r"[0-9a-f]{64}", source_sha256):
             raise ValueError("invalid source logo hash")
