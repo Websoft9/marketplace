@@ -252,29 +252,37 @@ Local metadata lives in `data/listing/vendor.json`, under
 
 No key or connection string is accepted in this metadata or in a new GitHub Secret.
 Plan/apply and generic draft completion use the existing isolated `AZURE_VMLAB_*`
-service-principal credentials to acquire a **separate ARM token**. Discovery lists
-enabled, accessible subscriptions and their storage accounts, requires exactly one
-matching identity, checks the account's Table endpoint and shared-key support, then
-calls Storage RP `listKeys` and selects the named full-access `key1` (never array order
-or key2). This is a read action, not key regeneration. No storage account, key, table,
-role assignment or lead data is mutated by the client.
+service-principal credentials to acquire a **separate ARM token** (`management.azure.com`).
+The `vmlabdata` account has a non-secret `resourceId` in this metadata, so direct
+account-scoped access avoids subscription-wide discovery. The adapter calls Storage RP
+`listKeys` on that exact resource and selects the named full-access `key1` (never array
+order or key2; permissions are compared case-insensitively). This is a read action,
+not key regeneration. No storage account, key, table, role assignment or lead data is
+mutated by the client.
 
-Automatic discovery requires subscription visibility (`Microsoft.Resources/subscriptions/read`)
-and storage-account read/list access. Both plan and apply identities also require
-`Microsoft.Storage/storageAccounts/read` and
-`Microsoft.Storage/storageAccounts/listKeys/action` for the intended account.
-Partner Center permissions alone do not grant these ARM permissions. Prefer a
-narrow custom role; no Contributor/Owner or key-regeneration permission is needed.
-If broad discovery is undesirable, add the non-secret storage account `resourceId`
-to metadata; the account/key can then be read directly with account-scoped access.
+Two permission profiles are supported:
+
+- **Key-only (minimum):** `Microsoft.Storage/storageAccounts/listKeys/action` at the
+  account scope. This is sufficient to read key1 and submit leads. Account properties
+  are not readable, so the Table endpoint and shared-key support cannot be preflighted;
+  the review explicitly records `storageAccountPropertiesVerified: false` and warns.
+- **Full preflight:** add `Microsoft.Storage/storageAccounts/read` at the same scope.
+  The adapter then verifies the Table endpoint and that shared-key access is enabled
+  before reading the key.
+
+Subscription-level discovery instead requires `Microsoft.Resources/subscriptions/read`
+plus storage-account list access. Partner Center permissions alone do not grant any ARM
+permission. Prefer a narrow custom role; no Contributor/Owner or key-regeneration
+permission is needed. The built-in **Storage Account Key Operator Service Role** grants
+the needed `listKeys` but also `regeneratekey`; the adapter never regenerates keys.
 Ensure the authenticated tenant/application can access the target account.
 
-The 2026-12-05 local read-only check acquired an ARM token but found **zero enabled
-visible subscriptions** with the current VMLab credentials. Live key retrieval is
-therefore not yet verified: grant appropriate access (or configure the account's
-resourceId and account-scoped permissions) before running the new full update.
-The adapter fails closed and never falls back to a connection string pasted into
-chat, a generic Azure account, or a stored key. No role grants were executed.
+On 2026-12-06, a read-only local check succeeded in retrieving key1 for `vmlabdata`
+with an account-scoped key-read role. Account-property read still returned HTTP 403,
+so `storageAccountPropertiesVerified` was false; no Reader role was added and no
+live configure was performed. The adapter fails closed and never falls back to a
+connection string pasted into chat, a generic Azure account, or a stored key.
+No role grants were executed by the repository code.
 
 Raw keys/connection strings remain in memory and are sent only to the configure
 endpoint. Review artifacts, receipts and durable state contain only the account/key

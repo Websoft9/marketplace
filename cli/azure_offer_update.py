@@ -463,6 +463,9 @@ def markdown(plan):
             info = target_row["customerLeads"]
             lines += [f"Customer leads: Azure Table, account `{info['storageAccountName']}`, runtime `{info.get('storageKeyName', 'key1')}`. "
                       "Connection string/key are never included in artifacts; hashes bind approval.", ""]
+            if info.get("storageAccountPropertiesVerified") is False:
+                lines += ["Storage account properties were not readable with the current role; key1 was read from the exact "
+                          "resource ID. Table endpoint/shared-key support remains unverified; add Reader for full preflight.", ""]
         for change in target_row["changes"]:
             lines += [f"#### {change['resource']} — {change['id']}", ""]
             for field, diff in change["fields"].items():

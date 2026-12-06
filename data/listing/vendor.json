@@ -27,7 +27,7 @@
       "id": "vmlab",
       "name": "VMLAB INC.",
       "azureConfiguration": {
-        "customerLeads": {"leadDestination": "table", "storageAccount": {"name": "vmlabdata", "keyName": "key1", "endpointSuffix": "core.windows.net"}},
+        "customerLeads": {"leadDestination": "table", "storageAccount": {"name": "vmlabdata", "keyName": "key1", "endpointSuffix": "core.windows.net", "resourceId": "/subscriptions/b1979bef-cca8-47c5-86b7-a0f4f2e487ed/resourceGroups/marketplace/providers/Microsoft.Storage/storageAccounts/vmlabdata"}},
         "supportContact": {"name": "VMLab", "email": "help@vmlab.top", "phone": "8673189572759"},
         "engineeringContact": {"name": "VMLab", "email": "help@vmlab.top", "phone": "8673189572759"},
         "previewAudiences": [{"type": "subscription", "id": "bd25f40c-50a5-47f3-9d26-1935a06895fe", "label": "VMLab"}],

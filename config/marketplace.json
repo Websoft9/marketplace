@@ -31,7 +31,6 @@
           "url": "https://azuremarketplace.microsoft.com/en-us/marketplace/apps?search=vmlabinc1613642184700"
         }
       ],
-      "overviewKey": "azure",
       "productsArtifact": "https://artifact.websoft9.com/cloud_data/matrix/generation-azure-vmlab.json",
       "supplier": {
         "id": "vmlabinc1613642184700",

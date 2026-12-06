@@ -449,6 +449,18 @@ h2 {
   font-size: 0.72rem;
 }
 
+.coverage-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.coverage-value small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 .platform-stores {
   display: inline-flex;
   align-items: center;

@@ -1,5 +1,4 @@
 import {
-  OVERVIEW_PLATFORMS,
   PLATFORMS,
   productLink,
   type PlatformKey,
@@ -40,6 +39,8 @@ export interface PlatformCount {
   description: string;
   stores: StoreConfig[];
   count: number;
+  /** Matched applications divided by the listing target (80% of the catalog). */
+  rate: number;
 }
 
 export interface MarketplaceStats {
@@ -47,6 +48,8 @@ export interface MarketplaceStats {
   listed: number;
   unlisted: number;
   outside: number;
+  /** Listed applications divided by the listing target (80% of the catalog). */
+  listingRate: number;
   platformCounts: PlatformCount[];
 }
 
@@ -223,6 +226,19 @@ export function rowStatus(row: AppRow): AppStatus {
   return row.hasLinks ? "listed" : "unlisted";
 }
 
+/**
+ * The listing target is 80% of the catalog: a platform's listing rate is its
+ * matched application count divided by that target, so 100% means the target
+ * itself has been reached.
+ */
+export const LISTING_TARGET_RATIO = 0.8;
+
+export function listingRate(matched: number, catalog: number): number {
+  const target = catalog * LISTING_TARGET_RATIO;
+  if (!target) return 0;
+  return (matched / target) * 100;
+}
+
 export function calculateStats(rows: AppRow[]): MarketplaceStats {
   const catalogRows = rows.filter((row) => row.inCatalog);
   const listed = catalogRows.filter((row) => row.hasLinks);
@@ -234,19 +250,19 @@ export function calculateStats(rows: AppRow[]): MarketplaceStats {
     listed: listed.length,
     unlisted: unlisted.length,
     outside: outside.length,
-    platformCounts: OVERVIEW_PLATFORMS.map((platform) => {
-      const groupedKeys = PLATFORMS.filter(
-        (candidate) => (candidate.overviewKey ?? candidate.key) === platform.key,
-      ).map((candidate) => candidate.key);
+    listingRate: listingRate(listed.length, catalogRows.length),
+    platformCounts: PLATFORMS.map((platform) => {
+      const count = listed.filter(
+        (row) => (row.links[platform.key] ?? []).length > 0,
+      ).length;
 
       return {
         key: platform.key,
         label: platform.label,
         description: platform.description,
         stores: platform.stores ?? [],
-        count: listed.filter((row) =>
-          groupedKeys.some((key) => (row.links[key] ?? []).length > 0),
-        ).length,
+        count,
+        rate: listingRate(count, catalogRows.length),
       };
     }),
   };

@@ -92,15 +92,26 @@ def connection(timeout=60):
         resource_id = account_resource(account, token, timeout)
         encoded_id = urllib.parse.quote(resource_id, safe="/._-()")
         phase = "storage account read/validation"
-        resource = azure._request_json(ARM + encoded_id + "?" + urllib.parse.urlencode({"api-version": STORAGE_VERSION}),
-                                       timeout=timeout, token=token, context="Read lead storage account")
-        if resource.get("id", "").lower() != resource_id.lower() or resource.get("name") != account["name"]:
-            raise ValueError("lead storage account response identity differs")
-        properties = resource.get("properties", {})
-        expected_table = f"https://{account['name']}.table.{account['endpointSuffix']}/"
-        if (properties.get("provisioningState") != "Succeeded" or properties.get("allowSharedKeyAccess") is False
-                or properties.get("primaryEndpoints", {}).get("table") != expected_table):
-            raise ValueError("lead account must support Azure Table, shared keys and the configured endpoint")
+        properties_verified = False
+        try:
+            resource = azure._request_json(ARM + encoded_id + "?" +
+                                           urllib.parse.urlencode({"api-version": STORAGE_VERSION}),
+                                           timeout=timeout, token=token, context="Read lead storage account")
+        except azure.InventoryError as error:
+            # A key-only role can read listKeys but not account properties. The
+            # exact resourceId still scopes the key to this account; proceed but
+            # never claim the endpoint/shared-key preflight was verified.
+            if "HTTP 403" not in str(error):
+                raise
+        else:
+            if resource.get("id", "").lower() != resource_id.lower() or resource.get("name") != account["name"]:
+                raise ValueError("lead storage account response identity differs")
+            properties = resource.get("properties", {})
+            expected_table = f"https://{account['name']}.table.{account['endpointSuffix']}/"
+            if (properties.get("provisioningState") != "Succeeded" or properties.get("allowSharedKeyAccess") is False
+                    or properties.get("primaryEndpoints", {}).get("table") != expected_table):
+                raise ValueError("lead account must support Azure Table, shared keys and the configured endpoint")
+            properties_verified = True
         phase = "key1 listKeys read"
         request = urllib.request.Request(ARM + encoded_id + "/listKeys?" +
                                          urllib.parse.urlencode({"api-version": STORAGE_VERSION}),
@@ -113,7 +124,7 @@ def connection(timeout=60):
         if not isinstance(keys, list):
             raise ValueError("malformed storage keys")
         selected = [key for key in keys if isinstance(key, dict) and key.get("keyName") == account["keyName"]]
-        if len(selected) != 1 or selected[0].get("permissions") != "Full":
+        if len(selected) != 1 or str(selected[0].get("permissions", "")).casefold() != "full":
             raise ValueError("key1 is missing, duplicate or not full access")
         key = selected[0].get("value")
         if not isinstance(key, str) or not key or not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", key):
@@ -135,7 +146,8 @@ def connection(timeout=60):
                          "no inline key fallback or marketplace write performed.") from None
     value = f"DefaultEndpointsProtocol=https;AccountName={account['name']};AccountKey={key};EndpointSuffix={account['endpointSuffix']}"
     return value, {"leadDestination": "table", "storageAccountName": account["name"], "storageKeyName": account["keyName"],
-                   "storageResourceIdHash": digest(resource_id.lower()), "connectionStringHash": digest(value)}
+                   "storageResourceIdHash": digest(resource_id.lower()), "connectionStringHash": digest(value),
+                   "storageAccountPropertiesVerified": properties_verified}
 
 
 def resource(tree, connection_string):

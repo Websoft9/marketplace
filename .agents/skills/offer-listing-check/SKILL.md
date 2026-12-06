@@ -76,8 +76,7 @@ Resolution rules:
    first 10 and list the rest as omitted.
 4. **Load references on demand.** Read `references/checks/<check>.md` before
    running each check, and `references/platforms/<platform>.md` for the
-   selected platform, following `overviewKey` when the platform entry defines
-   one. If a platform reference is missing, follow
+   selected platform. If a platform reference is missing, follow
    `references/platforms/_template.md` and mark that platform `unsupported`.
 5. **Classify findings.** Use only `confirmed`, `unverified`, `unsupported`,
    and `informational`. Never turn a fetch failure, a missing field, or a local

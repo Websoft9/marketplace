@@ -25,8 +25,8 @@ class AzureLeadsTests(unittest.TestCase):
     def test_automatic_discovery_and_key1_without_secret_persistence(self):
         pages = [[{"subscriptionId": SUBSCRIPTION, "state": "Enabled"}],
                  [{"id": RESOURCE, "name": "vmlabdata", "type": "Microsoft.Storage/storageAccounts"}]]
-        raw = {"keys": [{"keyName": "key2", "permissions": "Full", "value": "ignored-key2"},
-                        {"keyName": "key1", "permissions": "Full", "value": KEY}]}
+        raw = {"keys": [{"keyName": "key2", "permissions": "FULL", "value": "ignored-key2"},
+                        {"keyName": "key1", "permissions": "FULL", "value": KEY}]}
         with mock.patch.object(service, "metadata", return_value=self.config()), \
              mock.patch.object(azure_market, "_access_token", return_value="arm-only-token") as token, \
              mock.patch.object(azure_market, "_pages", side_effect=pages) as listing, \
@@ -46,6 +46,22 @@ class AzureLeadsTests(unittest.TestCase):
             self.assertIn("/listKeys?api-version=2025-06-01", request.full_url)
             self.assertNotIn("regenerate", request.full_url)
             self.assertEqual(request.get_header("Authorization"), "Bearer arm-only-token")
+            opener.return_value.open.assert_called_once()
+
+    def test_key_only_role_reads_key_but_marks_account_properties_unverified(self):
+        raw = {"keys": [{"keyName": "key1", "permissions": "Full", "value": KEY}]}
+        denied = azure_market.InventoryError("Read lead storage account: request failed (HTTP 403; attempts=1/3)")
+        with mock.patch.object(service, "metadata", return_value=self.config()), \
+             mock.patch.object(azure_market, "_access_token", return_value="token"), \
+             mock.patch.object(service, "account_resource", return_value=RESOURCE), \
+             mock.patch.object(azure_market, "_request_json", side_effect=denied), \
+             mock.patch("urllib.request.build_opener") as opener:
+            opener.return_value.open.return_value.__enter__.return_value = io.StringIO(json.dumps(raw))
+            value, metadata = service.connection()
+            self.assertEqual(value, LEAD_CONNECTION)
+            self.assertFalse(metadata["storageAccountPropertiesVerified"])
+            self.assertEqual(metadata["storageKeyName"], "key1")
+            self.assertNotIn(KEY, json.dumps(metadata))
             opener.return_value.open.assert_called_once()
 
     def test_explicit_resource_id_avoids_subscription_wide_discovery(self):

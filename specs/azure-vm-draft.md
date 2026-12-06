@@ -323,8 +323,9 @@ server-generated durable product UUID.
 - `requestPrivateOfferEnabled` defaults to true. `customer-leads` selects Azure
   Table using `vmlabdata`/key1 metadata from the vendor profile. Completion fetches
   the key through ARM using the existing VMLab service principal, never a stored
-  connection string. Required read/ListKeys permissions and masked-secret verification
-  are documented in [azure-offer-update.md](azure-offer-update.md#azure-table-leads-and-runtime-credentials).
+  connection string. Account-scoped ListKeys is sufficient; adding read enables the
+  Table/shared-key preflight. Permission profiles and masked-secret verification are
+  documented in [azure-offer-update.md](azure-offer-update.md#azure-table-leads-and-runtime-credentials).
   Initial `create` still saves copy only and never persists a lead connection string.
 
 The template's `draftSetup` contains configuration policy only. Contacts and the

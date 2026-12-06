@@ -26,7 +26,6 @@ export interface PlatformConfig {
   stores?: StoreConfig[];
   productsArtifact?: string;
   supplier?: SupplierConfig;
-  overviewKey?: string;
 }
 
 export interface ProductPlatformConfig extends PlatformConfig {
@@ -112,11 +111,6 @@ for (const [source, route] of Object.entries(CONFIG.routing)) {
 
 export const ALL_PLATFORMS = CONFIG.platforms;
 export const PLATFORMS = CONFIG.platforms.filter(isProductPlatform);
-// Platforms that represent the same cloud (for example azure and azure-vmlab)
-// are counted once on the overview page.
-export const OVERVIEW_PLATFORMS = CONFIG.platforms.filter(
-  (platform) => (platform.overviewKey ?? platform.key) === platform.key,
-);
 
 export const CATALOG_URL = SOURCES.sources.catalog.url;
 export const OFFER_URL = SOURCES.sources["offer-codes"].url;

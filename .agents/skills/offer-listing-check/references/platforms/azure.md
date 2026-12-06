@@ -3,8 +3,8 @@
 - Key: `azure` (Microsoft Azure Marketplace)
 - Listing URL: `https://azuremarketplace.microsoft.com/en-us/marketplace/apps/{code}`
 - Codes look like `publisher.offer`, for example `vmlabinc1613642184700.odoo`.
-- The `azure-vmlab` platform key uses the same templates; when a platform entry
-  has `overviewKey`, use the reference for that key.
+- The `azure-vmlab` platform key uses the same templates; see
+  [`azure-vmlab.md`](azure-vmlab.md).
 
 ## Page notes
 
