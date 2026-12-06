@@ -1067,6 +1067,66 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED")
             sleep.assert_called_once()
 
+    def test_status_wait_retries_a_transient_read_failure(self):
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64}
+        verified = {**record, "jobStatus": "completed", "jobResult": "succeeded",
+                    "resourceFieldsVerified": True, "jobValidationPassed": True}
+        read_error = service.azure.InventoryError("Read VMLab draft: request failed (TimeoutError; attempts=3/3)")
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(commands.time, "sleep") as sleep, \
+             mock.patch.object(commands.time, "monotonic", return_value=0), \
+             mock.patch.object(service, "verify_record", side_effect=[read_error, verified]) as verify:
+            path = Path(tmp) / "receipt.json"
+            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path), "--wait-seconds", "30"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            receipt = json.loads(path.read_text())
+            self.assertEqual(receipt["status"], "VERIFIED")
+            self.assertFalse(receipt["verificationDeferred"])
+            self.assertEqual(verify.call_count, 2)
+            sleep.assert_called_once()
+            self.assertNotIn("TimeoutError", path.read_text())
+
+    def test_best_effort_exits_cleanly_when_reads_stay_unconfirmed_but_keeps_the_receipt(self):
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64,
+                  "jobStatus": "completed", "jobResult": "succeeded"}
+        read_error = service.azure.InventoryError("Read VMLab draft: request failed (TimeoutError; attempts=3/3)")
+        for best_effort, expected in ((True, 0), (False, 1)):
+            with self.subTest(best_effort=best_effort), tempfile.TemporaryDirectory() as tmp, \
+                 mock.patch.object(service.azure, "_access_token", return_value="token"), \
+                 mock.patch.object(commands.time, "sleep"), \
+                 mock.patch.object(commands.time, "monotonic", side_effect=[0, 0, 1, 1]), \
+                 mock.patch.object(service, "verify_record", side_effect=read_error) as verify:
+                path = Path(tmp) / "receipt.json"
+                path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+                args = ["offer", "azure-update", "status", "--receipt", str(path), "--wait-seconds", "1"]
+                if best_effort:
+                    args.append("--best-effort")
+                result = CliRunner().invoke(cli, args)
+                self.assertEqual(result.exit_code, expected, result.output)
+                receipt = json.loads(path.read_text())
+                self.assertEqual(receipt["status"], "PENDING")
+                self.assertTrue(receipt["verificationDeferred"])
+                self.assertEqual(receipt["targets"][0]["verificationReason"], "verification-read-failed")
+                self.assertEqual(receipt["targets"][0]["jobId"], JOB)
+                self.assertNotIn("TimeoutError", path.read_text() + result.output)
+                verify.assert_called_once()
+
+    def test_best_effort_still_fails_a_real_business_validation_failure(self):
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64,
+                  "jobStatus": "completed", "jobResult": "failed", "jobValidationPassed": False,
+                  "resourceFieldsVerified": False, "nonSecretFieldsVerified": False}
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(service, "verify_record", return_value=record):
+            path = Path(tmp) / "receipt.json"
+            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path),
+                                             "--wait-seconds", "30", "--best-effort"])
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertEqual(json.loads(path.read_text())["status"], "REVIEW_REQUIRED")
+
     def test_verified_empty_image_draft_is_saved_but_not_publication_ready(self):
         payload, _ = self.build(values=[VERSIONS[0]])
         changed = {row.get("id") for row in payload["resources"] if row.get("id")}

@@ -462,8 +462,18 @@ def verify(job_id, product_id, expectations, token, timeout=60, source_sha256=No
     return result
 
 
+LOGO_RENDITIONS = {"azureLogoMedium": (90, 90), "azureLogoSmall": (48, 48)}
+LOGO_LARGE_RANGE = (216, 350)
+
+
 def verify_uploaded_logo(asset, source_sha256, timeout=60):
-    """Read ingested bytes without forwarding the API token or revealing signed URLs."""
+    """Read ingested bytes without forwarding the API token or revealing signed URLs.
+
+    Partner Center may re-render the medium and small slots from the submitted
+    source. Those renditions cannot match the source hash, so their documented
+    square size is accepted instead; the large slot must keep the exact source.
+    Unresized legacy assets are accepted for every slot.
+    """
     url = asset.get("url", "")
     parsed = urllib.parse.urlsplit(url)
     if (parsed.scheme != "https" or parsed.hostname != "listingfile.ingestion.marketplace.microsoft.com"
@@ -475,5 +485,19 @@ def verify_uploaded_logo(asset, source_sha256, timeout=60):
             data = response.read(5 * 1024 * 1024 + 1)
     except Exception:
         raise ValueError("uploaded logo bytes could not be verified") from None
-    if len(data) > 5 * 1024 * 1024 or data[:8] != b"\x89PNG\r\n\x1a\n" or hashlib.sha256(data).hexdigest() != source_sha256:
+    if len(data) > 5 * 1024 * 1024 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("uploaded logo differs from the approved source PNG")
+    exact = hashlib.sha256(data).hexdigest() == source_sha256
+    logo_type = asset.get("type")
+    if logo_type == "azureLogoLarge" or logo_type in LOGO_RENDITIONS:
+        if len(data) < 24:
+            raise ValueError("uploaded logo differs from the approved source PNG")
+        width, height = struct.unpack(">II", data[16:24])
+        if logo_type == "azureLogoLarge":
+            valid = exact and width == height and LOGO_LARGE_RANGE[0] <= width <= LOGO_LARGE_RANGE[1]
+        else:
+            valid = width == height and (exact or (width, height) == LOGO_RENDITIONS[logo_type])
+    else:
+        valid = exact
+    if not valid:
         raise ValueError("uploaded logo differs from the approved source PNG")

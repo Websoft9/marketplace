@@ -399,7 +399,7 @@ jobs:
             --output /tmp/opencode/offer-run/azure-apply.json || status=$?
           if [[ -s /tmp/opencode/offer-run/azure-apply.json && "$status" == "0" ]]; then
             mk offer azure-update status \
-              --receipt /tmp/opencode/offer-run/azure-apply.json --wait-seconds 600 || status=$?
+              --receipt /tmp/opencode/offer-run/azure-apply.json --wait-seconds 600 --best-effort || status=$?
           fi
           if [[ -s /tmp/opencode/offer-run/azure-apply.json ]]; then
             echo '### Azure configure submission receipt (not publication)' >> "$GITHUB_STEP_SUMMARY"

@@ -11,6 +11,11 @@ import urllib.parse
 from . import azure_draft as draft, azure_draft_setup as setup, azure_market as azure
 from .offer import digest, read_json
 
+
+class StatusReadError(ValueError):
+    """A retryable status read failure; messages never contain private data."""
+
+
 def plan_settings():
     return read_json(draft.TEMPLATE)["planConfiguration"]
 
@@ -327,7 +332,8 @@ def read_status(job_id, token, timeout=60):
         with urllib.request.build_opener(azure._NoRedirect()).open(request, timeout=timeout) as response:
             raw = json.load(response)
     except Exception:
-        raise ValueError("could not read plan job status") from None
+        # Reads are idempotent: a transport failure is retryable, unlike a write.
+        raise StatusReadError("could not read plan job status") from None
     if not isinstance(raw, dict) or raw.get("jobStatus") not in {"notStarted", "running", "completed"}:
         raise ValueError("invalid plan job status response")
     result = {k: raw.get(k) for k in ("jobStatus", "jobResult")}

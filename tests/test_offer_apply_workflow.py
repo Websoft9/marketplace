@@ -201,7 +201,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
         self.assertNotIn('"$GITHUB_RUN_ATTEMPT" != "1"', script)
         self.assertNotIn("--github-state", script)
         self.assertIn("mk offer azure-update status", script)
-        self.assertIn("--wait-seconds 600", script)
+        self.assertIn("--wait-seconds 600 --best-effort", script)
         self.assertNotIn("AZURE_VMLAB_STATE_BRANCH:", self.text)
         self.assertNotIn("contents: write", self.text)
         self.assertIn("if: always() && inputs.cloud == 'azure-vmlab'", self.text)

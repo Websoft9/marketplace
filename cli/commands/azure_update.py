@@ -191,7 +191,9 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
 @click.option("--approve-plan-hash", default=None, help="Required when attaching a job ID to an unknown outcome.")
 @click.option("--wait-seconds", type=click.IntRange(0, 1200), default=0,
               help="Bounded wait for this execution; pending at the deadline returns failure.")
-def status_command(receipt, github_state, job_id, approve_plan_hash, wait_seconds):
+@click.option("--best-effort", is_flag=True,
+              help="Exit 0 when the accepted request is pending or reads are unconfirmed; real validation failures still fail.")
+def status_command(receipt, github_state, job_id, approve_plan_hash, wait_seconds, best_effort):
     """Read configure status and verify edited/preserved fields; never submit."""
     try:
         old = receipt.read_bytes()
@@ -217,6 +219,7 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
                 and not fields_verified)
 
         records = []
+        transient_reads = (azure_market.InventoryError, service.pricing.StatusReadError)
         for record in result["targets"]:
             # v1 receipts stored planHash only on the envelope. They can still
             # establish terminal job state, but cannot prove fields without hashes.
@@ -234,20 +237,37 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
                 if len(products) != 1:
                     raise ValueError("reconciled job does not identify this product")
                 record = {**record, "jobId": job_id, "requestState": "accepted"}
-            checked = service.verify_record(record, token)
-            while wait_seconds and needs_wait(checked) and time.monotonic() < deadline:
-                time.sleep(min(10, max(0, deadline - time.monotonic())))
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
+            checked, deferred = None, None
+            while True:
+                now = time.monotonic()
+                if wait_seconds and now >= deadline:
+                    deferred = deferred or ("verification-read-failed" if checked is None else "job-not-finished")
                     break
-                checked = service.verify_record(record, token, timeout=min(60, remaining))
+                # Reads are idempotent: bound each attempt and retry within the budget.
+                remaining = max(1, int(min(60, deadline - now))) if wait_seconds else 60
+                try:
+                    checked = service.verify_record(record, token, timeout=max(5, min(60, remaining // 3 or 5)))
+                    deferred = None
+                except transient_reads:
+                    if not wait_seconds:
+                        raise
+                    checked, deferred = None, "verification-read-failed"
+                if checked is not None and (not wait_seconds or not needs_wait(checked)):
+                    break
+                if not wait_seconds:
+                    break
+                time.sleep(min(10, max(0, deadline - time.monotonic())))
+            if deferred:
+                checked = {**(checked or record), "verificationDeferred": True,
+                           "verificationReason": deferred}
             records.append(checked)
             if remote:
                 remote.save(record["offerId"], checked)
         result["targets"] = records
+        result["verificationDeferred"] = any(row.get("verificationDeferred") for row in records)
         result["planStructureAdjustmentRequired"] = any(
             row.get("planStructure", {}).get("structureAdjustmentRequired") for row in records)
-        if any(row.get("jobStatus") != "completed" for row in records):
+        if result["verificationDeferred"] or any(row.get("jobStatus") != "completed" for row in records):
             result["status"] = "PENDING"
         elif all(row.get("draftSavedImageRequired") or (
                 row.get("jobValidationPassed") and (row.get("resourceFieldsVerified") or (
@@ -267,8 +287,12 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
         if result["status"] == "REVIEW_REQUIRED":
             raise click.ClickException("configure completed but business validation or field verification failed; "
                                         "inspect this execution's receipt")
-        if result["status"] == "PENDING" and wait_seconds:
-            raise click.ClickException("configure is still pending at the wait deadline; draft update is not confirmed")
+        if result["status"] == "PENDING" and wait_seconds and not best_effort:
+            raise click.ClickException("configure is still pending or its read-back is unconfirmed at the wait deadline; "
+                                       "run Azure Offer Status with this receipt for strict verification")
+        if result["status"] == "PENDING" and best_effort:
+            click.echo("WARNING: the request was accepted, but this execution's final result is not confirmed yet. "
+                       "Run Azure Offer Status with this receipt to verify it later.", err=True)
     except (ValueError, OSError, azure_market.InventoryError) as error:
         raise click.ClickException(str(error)) from None
 
@@ -291,6 +315,7 @@ def state_status_command(offer_id, plan_hash, job_id, output):
         result = {"platform": "azure-vmlab", "planHash": plan_hash, "targets": [records[-1]], "publicationRequested": False}
         catalog_file.replace(output, json.dumps(result, indent=2) + "\n", expected=catalog_file.read_bytes(output))
         click.get_current_context().invoke(status_command, receipt=output, github_state=True,
-                                           job_id=job_id, approve_plan_hash=plan_hash, wait_seconds=0)
+                                           job_id=job_id, approve_plan_hash=plan_hash, wait_seconds=0,
+                                           best_effort=False)
     except (ValueError, OSError, azure_market.InventoryError) as error:
         raise click.ClickException(str(error)) from None

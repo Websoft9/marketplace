@@ -265,8 +265,14 @@ published offers. No submission, lifecycle or private-audience-sync resources ar
 sent. No automatic preview/live publication, VM image upload or deployment occurs.
 After acceptance, the Action waits up to 600 seconds for this execution's configure
 jobs and checks edited/preserved fields. If a successful job's fields have not yet
-matched, read-back is checked again within the same wait budget. A pending result at the deadline is saved
-as `PENDING` and returns nonzero, not a successful draft update. Missing
+matched, read-back is checked again within the same wait budget. Reads are
+idempotent: a request timeout, throttling or 5xx during status/read-back is retried
+inside the budget instead of failing the run; each attempt's timeout is bounded by
+the remaining budget. If the budget ends before a definite result, the receipt is
+saved as `PENDING` with `verificationDeferred` and the read is reported, not
+hidden. The Action passes `--best-effort`, so an accepted request whose verification
+merely ran out of time exits 0 with a warning; a real job failure, business
+validation failure or field mismatch still exits nonzero. Missing
 image versions can fail business validation even after fields are saved; this is
 reported separately from actual field-save failures as described below.
 
@@ -274,12 +280,23 @@ reported separately from actual field-save failures as described below.
 
 `mk offer azure-update status --receipt <azure-apply.json> --wait-seconds 600` reads job status and
 verifies edited and preserved configuration, including untouched plans/images and
-ingested logo bytes. It reports `PENDING`, `VERIFIED` or `REVIEW_REQUIRED`, separating
+ingested logo bytes. It reports `PENDING`, `VERIFIED`, `VERIFIED_WITH_MASKED_SECRETS`,
+`DRAFT_SAVED_IMAGE_REQUIRED` or `REVIEW_REQUIRED`, separating
 `jobValidationPassed` from `resourceFieldsVerified`. A terminal verification/business
 failure returns nonzero after saving the sanitized result, except for the narrowly
 verified image-free draft case below. `--wait-seconds 0` (CLI
-default) makes a single diagnostic check; positive waits return nonzero for pending
-at the deadline. No publication is requested.
+default) makes a single diagnostic check and surfaces read errors; positive waits
+retry transient read failures, then return nonzero for an unconfirmed result unless
+`--best-effort` is set. No publication is requested.
+
+Logo byte read-back accounts for Partner Center rendering. The `azureLogoLarge`
+slot must still match the reviewed source PNG exactly (square, 216–350 px). Azure
+may re-render `azureLogoMedium` (90×90) and `azureLogoSmall` (48×48) from that
+source; those slots pass when the downloaded image is a square PNG of the documented
+rendition size, or when it still equals the source bytes (pre-existing assets are
+not always re-rendered). Renditions are never compared by hash to the source, which
+would fail every published update. Field hashes still bind the submitted URL slot,
+type, file name and listing.
 
 `Azure Offer Status` downloads the explicitly selected `receipt_artifact` from
 `source_run_id`, then verifies that receipt with a 300-second wait. It requires

@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -203,6 +204,37 @@ class AzureDraftSetupTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             setup.verify_uploaded_logo(asset, hashlib.sha256(data).hexdigest())
         self.assertNotIn("private", str(caught.exception))
+
+    @mock.patch("urllib.request.build_opener")
+    def test_rendered_medium_and_small_logos_are_verified_by_their_slot_size(self, opener):
+        def png(width, height, payload=b""):
+            return b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + struct.pack(">II", width, height) + payload
+
+        source = png(216, 216, b"source")
+        source_hash = hashlib.sha256(source).hexdigest()
+        cases = (
+            ("azureLogoLarge", source, True),
+            ("azureLogoMedium", png(90, 90, b"rendered"), True),
+            ("azureLogoSmall", png(48, 48, b"rendered"), True),
+            ("azureLogoMedium", source, True),
+            ("azureLogoSmall", source, True),
+            ("azureLogoMedium", png(91, 91, b"rendered"), False),
+            ("azureLogoSmall", png(90, 90, b"rendered"), False),
+            ("azureLogoMedium", png(90, 120, b"rendered"), False),
+            ("azureLogoLarge", png(216, 216, b"different"), False),
+            ("azureLogoLarge", png(200, 200, b"different"), False),
+        )
+        for logo_type, data, valid in cases:
+            with self.subTest(logo_type=logo_type, size=struct.unpack(">II", data[16:24])):
+                opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(data)
+                asset = {"url": "https://listingfile.ingestion.marketplace.microsoft.com/logo?sig=private",
+                         "type": logo_type}
+                if valid:
+                    setup.verify_uploaded_logo(asset, source_hash)
+                else:
+                    with self.assertRaises(ValueError) as caught:
+                        setup.verify_uploaded_logo(asset, source_hash)
+                    self.assertNotIn("private", str(caught.exception))
 
     @mock.patch.object(setup.azure, "_request_json")
     @mock.patch.object(setup, "get_tree")
