@@ -90,6 +90,38 @@ def legal_configuration(template):
     return {key: copy.deepcopy(config[key]) for key in keys}
 
 
+def validate_categories(value):
+    """Reject a malformed selection instead of silently overwriting it."""
+    if (not isinstance(value, dict) or not value
+            or any(not isinstance(key, str) or not key.strip() or key != key.strip()
+                   or not isinstance(items, list) or not items
+                   or any(not isinstance(item, str) or not item.strip() or item != item.strip()
+                          for item in items)
+                   for key, items in value.items())):
+        raise ValueError("property.categories requires non-empty category and subcategory ids")
+    return copy.deepcopy(value)
+
+
+def selected_categories(tree):
+    """Return the draft's valid non-empty selection, or None when it has none."""
+    value = resource(tree, "property", kind="azureVM").get("categories")
+    if value is None or value == {}:
+        return None
+    try:
+        return validate_categories(value)
+    except ValueError:
+        raise ValueError("existing property.categories is malformed; review it in Partner Center "
+                         "before another update") from None
+
+
+def categories_value(tree, config):
+    """Preserve an existing selection; authored categories fill only an empty one."""
+    existing = selected_categories(tree)
+    if existing:
+        return existing, "preserved"
+    return validate_categories(config.get("categories")), "template"
+
+
 def commercial_configuration(template):
     value = template.get("commercialMarketplaceSetup")
     if (not isinstance(value, dict) or not {"sellThroughMicrosoft"} <= value.keys()
@@ -131,6 +163,7 @@ def prepare(offer_id, token, timeout=60, *, item=None, values=None):
     setup["plans"] = [{"id": rendered["id"], **{field: rendered[field] for field in draft.PLAN_FIELDS}}
                       for rendered in rendered_plans]
     setup["plan"] = setup["plans"][0]
+    _, category_source = categories_value(target, setup)
     logo_metadata = fetch_logo(timeout)
     from . import azure_leads
     leads_connection, lead_metadata = azure_leads.connection(timeout)
@@ -142,6 +175,7 @@ def prepare(offer_id, token, timeout=60, *, item=None, values=None):
                 "planIds": [plan["id"] for plan in setup["plans"]],
                 "planSlots": [{"slot": plan["id"], "planId": plan["id"], "version": plan["version"]}
                               for plan in rendered_plans],
+                "categorySource": category_source,
                 "payloadHash": digest(payload), "snapshotHash": azure_offer_update.updates.snapshot(target),
                 "customerLeads": lead_metadata, **logo_metadata}
     return payload, metadata
@@ -155,9 +189,11 @@ def build(target, contacts, audience, setup, leads_connection=None):
     plans = setup.get("plans", [setup["plan"]])
     if any(r.get("$schema", "").split("/")[-2] == "plan" for r in target["resources"]):
         raise ValueError("target already has plans; refusing to create or overwrite plan overview")
+    legal = legal_configuration({"draftSetup": setup})
+    legal["categories"], _ = categories_value(target, setup)
     payload = {"$schema": draft.schema("configure"), "resources": [
         {"$schema": draft.schema("property"), "id": properties["id"], "product": product_id,
-          "kind": "azureVM", **legal_configuration({"draftSetup": setup})},
+          "kind": "azureVM", **legal},
         {**copy.deepcopy({k: v for k, v in listing.items() if k not in {"$schema", "validations", "resourceName"}}),
          "$schema": draft.schema("listing"), **copy.deepcopy(contacts)},
         {"$schema": draft.schema("price-and-availability-offer"), "id": availability["id"],
@@ -192,11 +228,11 @@ def build(target, contacts, audience, setup, leads_connection=None):
         payload["resources"].append(row)
     from . import azure_leads
     payload["resources"].append(azure_leads.resource(target, leads_connection))
-    validate(payload, product_id)
+    validate(payload, product_id, legal["categories"])
     return payload
 
 
-def validate(payload, product_id):
+def validate(payload, product_id, expected_categories=None):
     if not azure._PRODUCT_ID.fullmatch(product_id) or payload.get("$schema") != draft.schema("configure"):
         raise ValueError("invalid setup product or configure schema")
     count = sum(row.get("$schema") == draft.schema("plan") for row in payload.get("resources", []))
@@ -228,8 +264,12 @@ def validate(payload, product_id):
     if (prop["termsConditions"] != "standardMicrosoft" or prop["termsOfUseUrl"] or prop["termsOfUse"]
             or prop["standardContractAmendment"] or prop["customAmendments"]):
         raise ValueError("only unamended Microsoft standard contract is authorized")
-    if prop["kind"] != "azureVM" or any(prop[key] != value for key, value in legal_configuration(read_json(draft.TEMPLATE)).items()):
-        raise ValueError("unexpected VM categories")
+    legal = legal_configuration(read_json(draft.TEMPLATE))
+    if (prop["kind"] != "azureVM"
+            or any(prop[key] != value for key, value in legal.items() if key != "categories")
+            or (expected_categories is not None and prop.get("categories") != expected_categories)):
+        raise ValueError("unexpected VM legal policy or categories")
+    validate_categories(prop.get("categories"))
     if listing["kind"] != "azureVM" or listing["languageId"] != "en-us":
         raise ValueError("setup listing must be English Azure VM")
     for field in ("supportContact", "engineeringContact"):

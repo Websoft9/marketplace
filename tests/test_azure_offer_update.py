@@ -109,6 +109,61 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 self.assertFalse({service.updates.kind(row) for row in payload["resources"]} & service.PLAN_RESOURCES)
                 self.assertEqual(self.tree, before)
 
+    def test_existing_categories_are_preserved_and_only_a_blank_selection_gets_template(self):
+        template = read_json(draft.TEMPLATE)["draftSetup"]["categories"]
+        existing = {"developer-tools": ["developerTools"], "databases": ["databaseTools"]}
+        for state in ("draft", "published"):
+            with self.subTest(state=state, selection="existing"):
+                tree = copy.deepcopy(self.tree)
+                setup.resource(tree, "property")["categories"] = copy.deepcopy(existing)
+                report = {}
+                payload, _ = service.build(tree, state, "test1234", ITEM, VERSIONS, "Product information",
+                                            CONTACTS, AUDIENCE, ["us"], LEAD_CONNECTION, plan_report=report)
+                self.assertEqual(setup.resource(payload, "property")["categories"], existing)
+                self.assertEqual(report["categorySource"], "preserved")
+            with self.subTest(state=state, selection="empty"):
+                tree = copy.deepcopy(self.tree)
+                setup.resource(tree, "property")["categories"] = {}
+                report = {}
+                payload, _ = service.build(tree, state, "test1234", ITEM, VERSIONS, "Product information",
+                                            CONTACTS, AUDIENCE, ["us"], LEAD_CONNECTION, plan_report=report)
+                self.assertEqual(setup.resource(payload, "property")["categories"], template)
+                self.assertEqual(report["categorySource"], "template")
+
+    def test_preserved_categories_do_not_reenter_the_approved_overwrite_projection(self):
+        tree = copy.deepcopy(self.tree)
+        setup.resource(tree, "property")["categories"] = {"databases": ["databaseTools"]}
+        first, _ = service.build(tree, "published", "test1234", ITEM, VERSIONS, "Product information",
+                                 CONTACTS, AUDIENCE, ["us"], LEAD_CONNECTION)
+        setup.resource(tree, "property")["categories"] = {"developer-tools": ["developerTools"]}
+        second, _ = service.build(tree, "published", "test1234", ITEM, VERSIONS, "Product information",
+                                  CONTACTS, AUDIENCE, ["us"], LEAD_CONNECTION)
+        self.assertNotEqual(setup.resource(first, "property")["categories"],
+                            setup.resource(second, "property")["categories"])
+        self.assertEqual(service.overwrite_hash(first), service.overwrite_hash(second))
+
+    def test_template_category_changes_still_require_a_new_review(self):
+        before = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
+        original = service.read_json
+
+        def changed(path):
+            document = original(path)
+            if path == draft.TEMPLATE:
+                document["draftSetup"]["categories"] = {"other": ["otherTools"]}
+            return document
+
+        with mock.patch.object(service, "read_json", side_effect=changed):
+            after = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
+        self.assertNotEqual(before, after)
+
+    def test_malformed_existing_categories_stop_before_any_payload(self):
+        for value in ({"bad": []}, {"bad": "not-a-list"}, {"": ["x"]}, {"bad": [" "]}, ["x"], "x"):
+            tree = copy.deepcopy(self.tree)
+            setup.resource(tree, "property")["categories"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "categories"):
+                service.build(tree, "published", "test1234", ITEM, VERSIONS, "Product information",
+                              CONTACTS, AUDIENCE, ["us"], LEAD_CONNECTION)
+
     def test_full_update_requires_configuration_in_every_state_and_mode(self):
         for state in ("draft", "published"):
             for mode in service.MODES:
@@ -941,6 +996,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
         latest = copy.deepcopy(self.tree)
         listing = setup.resource(latest, "listing")
         listing.update({"title": "Unpublished manual copy", "unmanagedSetting": "keep latest"})
+        setup.resource(latest, "property")["categories"] = {"databases": ["databaseTools"]}
         latest_plans = [copy.deepcopy(row) for row in latest["resources"]
                         if service.updates.kind(row) in service.PLAN_RESOURCES]
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
@@ -960,6 +1016,8 @@ class AzureOfferUpdateTests(unittest.TestCase):
             payload = post.call_args.args[0]
             self.assertNotEqual(setup.resource(payload, "listing")["title"], "Unpublished manual copy")
             self.assertEqual(setup.resource(payload, "listing")["unmanagedSetting"], "keep latest")
+            self.assertEqual(setup.resource(payload, "property")["categories"], {"databases": ["databaseTools"]})
+            self.assertEqual(json.loads(output.read_text())["targets"][0]["categorySource"], "preserved")
             self.assertFalse({service.updates.kind(row) for row in payload["resources"]} & service.PLAN_RESOURCES)
             self.assertEqual([row for row in latest["resources"] if service.updates.kind(row) in service.PLAN_RESOURCES], latest_plans)
             self.assertEqual(json.loads(output.read_text())["targets"][0]["payloadHash"], digest(payload))

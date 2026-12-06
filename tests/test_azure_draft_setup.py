@@ -76,6 +76,25 @@ class AzureDraftSetupTests(unittest.TestCase):
         self.assertEqual(plan_listing["name"], "Activepieces 0.92 on Ubuntu 26.04 LTS")
         self.assertEqual([r["url"] for r in self.payload["resources"][5:8]], [setup.LOGO_URL] * 3)
 
+    def test_existing_categories_are_preserved_and_a_blank_selection_uses_template(self):
+        template = read_json(azure_draft.TEMPLATE)["draftSetup"]["categories"]
+        existing = {"developer-tools": ["developerTools"], "databases": ["databaseTools"]}
+        target = copy.deepcopy(self.target)
+        setup.resource(target, "property")["categories"] = copy.deepcopy(existing)
+        payload = setup.build(target, self.contacts, self.audience, self.settings, LEAD_CONNECTION)
+        self.assertEqual(setup.resource(payload, "property")["categories"], existing)
+        setup.validate(payload, PRODUCT, existing)
+        blank = copy.deepcopy(self.target)
+        setup.resource(blank, "property")["categories"] = {}
+        payload = setup.build(blank, self.contacts, self.audience, self.settings, LEAD_CONNECTION)
+        self.assertEqual(setup.resource(payload, "property")["categories"], template)
+        setup.validate(payload, PRODUCT, template)
+        for malformed in ({"bad": []}, {"bad": "x"}, ["x"], "x"):
+            broken = copy.deepcopy(self.target)
+            setup.resource(broken, "property")["categories"] = malformed
+            with self.subTest(categories=malformed), self.assertRaisesRegex(ValueError, "categor"):
+                setup.build(broken, self.contacts, self.audience, self.settings, LEAD_CONNECTION)
+
     def test_reference_consensus_and_one_vmlab_subscription(self):
         refs = self.references()
         contacts, audience = setup.reference_details(refs)

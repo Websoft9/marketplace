@@ -33,7 +33,8 @@ publisher (`azure`) is not enabled for updates.
 Both update-type choices refresh **all template-owned draft configuration**:
 
 - Product alias and all English listing copy/links.
-- Standard Microsoft terms, cleared amendments and template categories.
+- Standard Microsoft terms and cleared amendments. An existing marketplace
+  category selection is preserved; template categories fill only a blank one.
 - Support, engineering and CSP contacts, CSP marketing URL, one VMLab preview
   subscription and template reseller/CSP opt-in.
 - For exactly mapped existing plans: aliases and all three English plan fields (`name`, `summary`, `description`),
@@ -167,8 +168,16 @@ capability flags and OS/version copy are authoring claims, not verified image fa
   `accessUrl` fields are removed; other existing setup fields are preserved;
   the supported authoring policy is a transactable VM. Changing commercial
   settings still requires live-account business validation, not just schemas.
-- Standard Microsoft terms and template categories replace the previous values;
-  custom terms, standard-contract amendments and custom amendments are cleared.
+- Standard Microsoft terms replace the previous values; custom terms,
+  standard-contract amendments and custom amendments are cleared.
+- Marketplace categories are **preserved when the draft already has a selection**
+  and filled from the template only when none exist. The existing selection is
+  never silently merged, narrowed or overwritten. Malformed existing values stop
+  planning for manual review. Because preservation re-reads current state, the
+  category value is not part of the approved overwrite projection; template
+  category policy still binds approval through the template source hash. The
+  review summary, plan metadata (`categorySource`) and receipts state whether
+  categories will be `preserved` or taken from the `template`.
 - Preview Audience is **replaced**, not appended: exactly one reviewed VMLab
   subscription remains. Template reseller/CSP opt-in and all three authorized
   Offer logo slots are refreshed, even if unchanged.

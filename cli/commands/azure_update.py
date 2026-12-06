@@ -162,6 +162,7 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                           "logoSourceSha256": target_row.get("logoSourceSha256"),
                           "customerLeads": target_row.get("customerLeads"),
                           "planStructure": target_row.get("planStructure", {}),
+                          "categorySource": target_row.get("categorySource"),
                           "requestState": "prepared-outcome-unknown"}
                 result["targets"].append(record)
                 persist()  # Current execution receipt, not a future execution gate.

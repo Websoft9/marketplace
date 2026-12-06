@@ -305,9 +305,13 @@ server-generated durable product UUID.
 resources plus two overview resources per selected version (eleven total for one version):
 
 - `property`: `standardMicrosoft`, empty general/custom amendments and custom
-  terms, **IT & Management Tools → Business Applications**. The category IDs
-  are confirmed against VMLab Mattermost and the current Microsoft taxonomy;
-  this category supports Azure portal discovery.
+  terms, plus **IT & Management Tools → Business Applications** only when the
+  draft has no category selection. An existing selection is preserved; the
+  template categories are a fill for blank drafts, not a replacement. The
+  template category IDs are confirmed against VMLab Mattermost and the current
+  Microsoft taxonomy; this category supports Azure portal discovery.
+  `complete` reports `categorySource` as `preserved` or `template`, and a
+  malformed existing value stops the run for manual review.
 - `listing`: preserve current public copy and add support, engineering and CSP
   contacts/marketing URL from local `vendor.json`, never from reference offers.
 - `price-and-availability-offer`: exactly one `subscription` preview audience,

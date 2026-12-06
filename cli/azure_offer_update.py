@@ -209,7 +209,11 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     product.pop("lifecycleState", None)
     product["alias"] = authored["resources"][0]["alias"]
     prop = edit(tree, "property", kind="azureVM")
-    prop.update(setup.legal_configuration(template))
+    legal = setup.legal_configuration(template)
+    legal["categories"], category_source = setup.categories_value(tree, template["draftSetup"])
+    prop.update(legal)
+    if plan_report is not None:
+        plan_report["categorySource"] = category_source
     availability = edit(tree, "price-and-availability-offer")
     availability["previewAudiences"] = [copy.deepcopy(audience)]
     reseller = edit(tree, "reseller")
@@ -340,7 +344,8 @@ def overwrite_hash(payload):
         "listing": set(draft.LISTING_FIELDS) | {"generalLinks", "privacyPolicyLink", "globalSupportWebsite",
                     "supportContact", "engineeringContact", "cloudSolutionProviderContact",
                     "cloudSolutionProviderMarketingMaterials"},
-        "property": set(setup.legal_configuration(template)),
+        # Existing categories are preserved by policy, not re-authored per review.
+        "property": set(setup.legal_configuration(template)) - {"categories"},
         "price-and-availability-offer": {"previewAudiences"},
         "reseller": set(template["resellConfiguration"]),
         "commercial-marketplace-setup": set(setup.commercial_configuration(template)) | {"callToAction", "accessUrl"},
@@ -375,6 +380,7 @@ def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas
     structure = {}
     payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection,
                                   plan_report=structure)
+    category_source = structure.pop("categorySource", None)
     documents = schemas if schemas is not None else {}
     if state == "draft":
         for entry in list(structure["updatedPlans"]):
@@ -395,6 +401,7 @@ def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas
                 "overwriteHash": overwrite_hash(payload), "changes": changes(payload, tree),
                 "recommendedPlans": recommended if state == "published" else [],
                 "planStructure": structure if state == "draft" else {"planWritesAllowed": False},
+                "categorySource": category_source,
                 **setup.fetch_logo(timeout), "customerLeads": lead_metadata}
     return metadata, payload
 
@@ -556,7 +563,7 @@ def markdown(plan):
             lines += ["Full offer refresh and exact mapped existing-plan updates only; no automatic plan creation or deletion.",
                       "Contacts, CSP, preview audience, commercial setup, pricing, technical settings and logos are refreshed. Existing VM images are preserved.", ""]
         else:
-            lines += ["Full offer template refresh in both update modes: alias, English listing, contacts, CSP, terms, categories, preview audience, commercial setup, customer leads, reseller and logos.",
+            lines += ["Full offer template refresh in both update modes: alias, English listing, contacts, CSP, terms, preview audience, commercial setup, customer leads, reseller and logos.",
                       "Preview audiences are replaced with the single reviewed VMLab subscription; contract amendments are cleared.",
                       "No plan will be created or updated (including pricing and technical configuration).", ""]
         structure = target_row.get("planStructure", {})
@@ -577,6 +584,10 @@ def markdown(plan):
             if structure["noExplicitVersions"]:
                 lines += ["No explicit release selected; all plans remain untouched."]
             lines += [""]
+        if target_row.get("categorySource") == "preserved":
+            lines += ["Marketplace categories: the existing selection is preserved; template categories are used only when none are selected.", ""]
+        elif target_row.get("categorySource") == "template":
+            lines += ["Marketplace categories: no existing selection; the reviewed template categories will be applied.", ""]
         if target_row.get("customerLeads"):
             info = target_row["customerLeads"]
             lines += [f"Customer leads: Azure Table, account `{info['storageAccountName']}`, runtime `{info.get('storageKeyName', 'key1')}`. "
