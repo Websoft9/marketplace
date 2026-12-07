@@ -246,12 +246,13 @@ the authored values again. It never replays old preserved fields or refuses an
 update solely because the old draft changed. Identity/scope/source/asset/credential
 changes still require a new review. Older v1 plans require a fresh v2 plan.
 
-Azure `apply` jobs serialize per offer, keyed by the explicit offer code when
-supplied (otherwise the application id), with a bounded multi-run queue; the
-read-only `plan` job and the separate status workflow do not take that lock.
-Different offers are independent resource trees, so they plan and apply in parallel.
-Two applies for the same explicit offer code cannot overlap. Use the explicit code
-for batch Azure updates so the lock is exact; an appid-only run is keyed separately.
+Azure `apply` jobs serialize per offer, keyed by the single offer ID resolved by
+the plan (otherwise the application id for a multi-offer plan), with a bounded
+multi-run queue; the read-only `plan` job and the separate status workflow do not
+take that lock. Different offers are independent resource trees, so they plan and
+apply in parallel. Two applies that resolve to the same single offer ID cannot
+overlap, whether the explicit code or the app id selected it. Multi-offer plans
+fall back to the app id and therefore serialize with other plans for that app.
 Local CLI keeps an offer-scoped lock for concurrent processes only. Neither scans old ledgers/receipts nor reads/writes a
 state branch. `apply` no longer accepts `--github-state`; repository Contents read
 permission is sufficient. Rerunning an apply job is allowed: it performs another

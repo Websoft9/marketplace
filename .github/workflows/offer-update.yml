@@ -53,6 +53,8 @@ jobs:
     if: github.repository == 'Websoft9/marketplace' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      lock_key: ${{ steps.lock.outputs.key }}
     env:
       APP: ${{ inputs.appid }}
       CLOUD: ${{ inputs.cloud }}
@@ -255,6 +257,23 @@ jobs:
           mk offer azure-update report \
             --input /tmp/opencode/offer-run/plan.json >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Resolve apply lock key
+        id: lock
+        run: |
+          key="$APP"
+          if [[ "$CLOUD" == "azure-vmlab" ]]; then
+            key="$(python3 - <<'PY'
+          import json
+          plan = json.load(open("/tmp/opencode/offer-run/plan.json"))
+          codes = sorted({row["offerId"] for row in plan.get("targets", [])
+                          if isinstance(row, dict) and row.get("offerId")})
+          print(codes[0] if len(codes) == 1 else "")
+          PY
+          )"
+            key="${key:-$APP}"
+          fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
       - name: Summarize plan
         if: inputs.cloud == 'aws'
         run: |
@@ -278,10 +297,10 @@ jobs:
   apply:
     needs: plan
     concurrency:
-      # Serialize writes per offer only (explicit Offer ID, otherwise app id).
-      # The plan is read-only and may overlap; different offers are independent
-      # resource trees and apply in parallel.
-      group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.product_code || inputs.appid }}
+      # The plan resolves one offer ID or falls back to the app id. Serialize
+      # writes on that key only; different offers apply in parallel, while the
+      # read-only plan job itself is free to overlap.
+      group: marketplace-offer-apply-${{ inputs.cloud }}-${{ needs.plan.outputs.lock_key }}
       cancel-in-progress: false
       queue: max
     if: github.repository == 'Websoft9/marketplace' && github.ref == 'refs/heads/main'

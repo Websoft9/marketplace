@@ -139,7 +139,8 @@ class ApplyWorkflowInputTests(unittest.TestCase):
 
     def test_shared_approval_artifacts_and_per_offer_lock_are_not_split_by_mode(self):
         self.assertNotIn("concurrency:", self.text.split("\njobs:\n", 1)[0])
-        self.assertIn("group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.product_code || inputs.appid }}", self.text)
+        self.assertIn("group: marketplace-offer-apply-${{ inputs.cloud }}-${{ needs.plan.outputs.lock_key }}", self.text)
+        self.assertIn("lock_key: ${{ steps.lock.outputs.key }}", self.text)
         self.assertNotIn("publisher", self.text)
         self.assertIn("cancel-in-progress: false", self.text)
         self.assertIn("queue: max", self.text)
@@ -149,12 +150,35 @@ class ApplyWorkflowInputTests(unittest.TestCase):
         self.assertIn("path: /tmp/opencode/offer-run/", self.text)
         plan_job = self.text.split("\n  plan:\n", 1)[1].split("\n  apply:\n", 1)[0]
         self.assertNotIn("concurrency:", plan_job)
+        self.assertIn("Resolve apply lock key", plan_job)
         apply_job = self.text.split("\n  apply:\n", 1)[1]
         self.assertIn("concurrency:", apply_job)
         self.assertIn("Download reviewed plan", apply_job)
         self.assertNotIn("mk offer assets build", apply_job)
         self.assertNotIn("mk offer plan", apply_job)
         self.assertNotIn("mk asset screenshots", self.text)
+
+    def test_apply_lock_key_is_the_single_resolved_offer_or_app_fallback(self):
+        cases = (
+            ("azure-vmlab", "graylog", [{"offerId": "graylog"}], "graylog"),
+            ("azure-vmlab", "graylog",
+             [{"offerId": "graylog"}, {"offerId": "graylog-debian"}], "graylog"),
+            ("azure-vmlab", "graylog", [], "graylog"),
+            ("aws", "odoo", [{"offerId": "ignored"}], "odoo"),
+        )
+        for cloud, app, targets, expected in cases:
+            with self.subTest(cloud=cloud, targets=targets), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                run = root / "offer-run"
+                run.mkdir()
+                (run / "plan.json").write_text(json.dumps({"targets": targets}))
+                output = root / "output"
+                script = self.step_script("Resolve apply lock key").replace("/tmp/opencode/offer-run", str(run))
+                result = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], text=True,
+                                        capture_output=True,
+                                        env=dict(os.environ, CLOUD=cloud, APP=app, GITHUB_OUTPUT=str(output)))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(output.read_text(), f"key={expected}\n")
 
     def test_multiline_shell_steps_have_valid_bash_syntax(self):
         steps = re.findall(r"^      - name: (.+)$", self.text, re.MULTILINE)
