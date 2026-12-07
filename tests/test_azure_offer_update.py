@@ -156,8 +156,21 @@ class AzureOfferUpdateTests(unittest.TestCase):
             after = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
         self.assertNotEqual(before, after)
 
+    def test_category_without_subcategory_is_preserved_rather_than_rejected(self):
+        tree = copy.deepcopy(self.tree)
+        selection = {"devops": [], "developer-tools": ["developer-service"]}
+        setup.resource(tree, "property")["categories"] = copy.deepcopy(selection)
+        for state in ("draft", "published"):
+            with self.subTest(state=state):
+                report = {}
+                payload, _ = service.build(copy.deepcopy(tree), state, "test1234", ITEM, VERSIONS,
+                                           "Product information", CONTACTS, AUDIENCE, ["us"],
+                                           LEAD_CONNECTION, plan_report=report)
+                self.assertEqual(setup.resource(payload, "property")["categories"], selection)
+                self.assertEqual(report["categorySource"], "preserved")
+
     def test_malformed_existing_categories_stop_before_any_payload(self):
-        for value in ({"bad": []}, {"bad": "not-a-list"}, {"": ["x"]}, {"bad": [" "]}, ["x"], "x"):
+        for value in ({"bad": "not-a-list"}, {"": ["x"]}, {"bad": [" "]}, ["x"], "x"):
             tree = copy.deepcopy(self.tree)
             setup.resource(tree, "property")["categories"] = value
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, "categories"):

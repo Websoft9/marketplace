@@ -90,7 +90,14 @@ class AzureDraftSetupTests(unittest.TestCase):
         payload = setup.build(blank, self.contacts, self.audience, self.settings, LEAD_CONNECTION)
         self.assertEqual(setup.resource(payload, "property")["categories"], template)
         setup.validate(payload, PRODUCT, template)
-        for malformed in ({"bad": []}, {"bad": "x"}, ["x"], "x"):
+        # Partner Center stores a category without subcategory as an empty list.
+        category_only = {"devops": [], "developer-tools": ["developerTools"]}
+        target = copy.deepcopy(self.target)
+        setup.resource(target, "property")["categories"] = copy.deepcopy(category_only)
+        payload = setup.build(target, self.contacts, self.audience, self.settings, LEAD_CONNECTION)
+        self.assertEqual(setup.resource(payload, "property")["categories"], category_only)
+        setup.validate(payload, PRODUCT, category_only)
+        for malformed in ({"bad": "x"}, ["x"], "x"):
             broken = copy.deepcopy(self.target)
             setup.resource(broken, "property")["categories"] = malformed
             with self.subTest(categories=malformed), self.assertRaisesRegex(ValueError, "categor"):

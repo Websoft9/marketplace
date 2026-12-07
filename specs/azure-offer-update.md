@@ -172,8 +172,11 @@ capability flags and OS/version copy are authoring claims, not verified image fa
   standard-contract amendments and custom amendments are cleared.
 - Marketplace categories are **preserved when the draft already has a selection**
   and filled from the template only when none exist. The existing selection is
-  never silently merged, narrowed or overwritten. Malformed existing values stop
-  planning for manual review. Because preservation re-reads current state, the
+  never silently merged, narrowed or overwritten. A category with no subcategory
+  is valid: Partner Center stores it as an empty subcategory list and the offer
+  remains discoverable in that category, so the empty list is preserved too.
+  Only structurally unusable values (not an object, blank ids, non-string
+  entries) stop planning for manual review. Because preservation re-reads current state, the
   category value is not part of the approved overwrite projection; template
   category policy still binds approval through the template source hash. The
   review summary, plan metadata (`categorySource`) and receipts state whether

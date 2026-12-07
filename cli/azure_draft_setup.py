@@ -91,14 +91,19 @@ def legal_configuration(template):
 
 
 def validate_categories(value):
-    """Reject a malformed selection instead of silently overwriting it."""
+    """Reject a malformed selection instead of silently overwriting it.
+
+    Partner Center allows a category without a subcategory and returns such a
+    selection as an empty list (the category alone remains discoverable). That is
+    a valid selection, not malformed: preserve it verbatim instead of stopping.
+    """
     if (not isinstance(value, dict) or not value
             or any(not isinstance(key, str) or not key.strip() or key != key.strip()
-                   or not isinstance(items, list) or not items
+                   or not isinstance(items, list)
                    or any(not isinstance(item, str) or not item.strip() or item != item.strip()
                           for item in items)
                    for key, items in value.items())):
-        raise ValueError("property.categories requires non-empty category and subcategory ids")
+        raise ValueError("property.categories requires non-empty category ids and string subcategory ids")
     return copy.deepcopy(value)
 
 

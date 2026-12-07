@@ -310,8 +310,10 @@ resources plus two overview resources per selected version (eleven total for one
   template categories are a fill for blank drafts, not a replacement. The
   template category IDs are confirmed against VMLab Mattermost and the current
   Microsoft taxonomy; this category supports Azure portal discovery.
-  `complete` reports `categorySource` as `preserved` or `template`, and a
-  malformed existing value stops the run for manual review.
+  `complete` reports `categorySource` as `preserved` or `template`, and only a
+  structurally unusable existing value stops the run for manual review. A
+  category without a subcategory is valid (Partner Center returns an empty
+  subcategory list) and is preserved verbatim.
 - `listing`: preserve current public copy and add support, engineering and CSP
   contacts/marketing URL from local `vendor.json`, never from reference offers.
 - `price-and-availability-offer`: exactly one `subscription` preview audience,
