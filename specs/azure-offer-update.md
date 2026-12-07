@@ -246,12 +246,18 @@ the authored values again. It never replays old preserved fields or refuses an
 update solely because the old draft changed. Identity/scope/source/asset/credential
 changes still require a new review. Older v1 plans require a fresh v2 plan.
 
-Actions serialize Azure runs publisher-wide (including the separate status workflow),
-with a bounded multi-run queue. Local CLI keeps an offer-scoped lock for concurrent
-processes only. Neither scans old ledgers/receipts nor reads/writes a state branch.
-`apply` no longer accepts `--github-state`; repository Contents read permission is
-sufficient. Rerunning an apply job is allowed: it performs another independent
-overwrite using the approved source snapshots and current resource IDs. To use
+Azure `apply` jobs serialize per offer, keyed by the explicit offer code when
+supplied (otherwise the application id), with a bounded multi-run queue; the
+read-only `plan` job and the separate status workflow do not take that lock.
+Different offers are independent resource trees, so they plan and apply in parallel.
+Two applies for the same explicit offer code cannot overlap. Use the explicit code
+for batch Azure updates so the lock is exact; an appid-only run is keyed separately.
+Local CLI keeps an offer-scoped lock for concurrent processes only. Neither scans old ledgers/receipts nor reads/writes a
+state branch. `apply` no longer accepts `--github-state`; repository Contents read
+permission is sufficient. Rerunning an apply job is allowed: it performs another
+independent overwrite using the approved source snapshots and current resource IDs.
+If a draft snapshot changed between planning and apply, apply re-reads that latest
+tree and rebuilds; it does not replay or reject solely because of drift. To use
 new source content, start a new workflow and approval.
 
 The current execution's sanitized receipt is saved before each one-shot configure

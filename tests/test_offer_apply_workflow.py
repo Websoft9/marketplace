@@ -137,15 +137,20 @@ class ApplyWorkflowInputTests(unittest.TestCase):
                         self.assertNotIn("--approve-plan-hash", args)
                 self.assertIn(mode, (root / "summary.md").read_text())
 
-    def test_shared_approval_artifacts_and_lock_are_not_split_by_mode(self):
-        self.assertIn("group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.cloud == 'azure-vmlab' && 'publisher' || inputs.appid }}", self.text)
+    def test_shared_approval_artifacts_and_per_offer_lock_are_not_split_by_mode(self):
+        self.assertNotIn("concurrency:", self.text.split("\njobs:\n", 1)[0])
+        self.assertIn("group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.product_code || inputs.appid }}", self.text)
+        self.assertNotIn("publisher", self.text)
         self.assertIn("cancel-in-progress: false", self.text)
         self.assertIn("queue: max", self.text)
         self.assertIn("needs: plan", self.text)
         self.assertIn("name: ${{ inputs.cloud }}-marketplace-production", self.text)
         self.assertEqual(self.text.count("name: offer-plan-${{ inputs.cloud }}-${{ inputs.appid }}-${{ github.run_id }}"), 2)
         self.assertIn("path: /tmp/opencode/offer-run/", self.text)
+        plan_job = self.text.split("\n  plan:\n", 1)[1].split("\n  apply:\n", 1)[0]
+        self.assertNotIn("concurrency:", plan_job)
         apply_job = self.text.split("\n  apply:\n", 1)[1]
+        self.assertIn("concurrency:", apply_job)
         self.assertIn("Download reviewed plan", apply_job)
         self.assertNotIn("mk offer assets build", apply_job)
         self.assertNotIn("mk offer plan", apply_job)
@@ -224,6 +229,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
         self.assertNotIn("state-status", text)
         self.assertNotIn("AZURE_VMLAB_STATE_BRANCH", text)
         self.assertNotIn("contents: write", text)
+        self.assertNotIn("concurrency:", text)
 
 
 if __name__ == "__main__":

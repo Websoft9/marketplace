@@ -21,10 +21,6 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: marketplace-offer-apply-azure-vmlab-publisher
-  cancel-in-progress: false
-  queue: max
 jobs:
   verify:
     if: github.repository == 'Websoft9/marketplace' && github.ref == 'refs/heads/main'

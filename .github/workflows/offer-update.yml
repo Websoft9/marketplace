@@ -48,11 +48,6 @@ permissions:
   contents: read
   id-token: write
 
-concurrency:
-  group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.cloud == 'azure-vmlab' && 'publisher' || inputs.appid }}
-  cancel-in-progress: false
-  queue: max
-
 jobs:
   plan:
     if: github.repository == 'Websoft9/marketplace' && github.ref == 'refs/heads/main'
@@ -282,6 +277,13 @@ jobs:
 
   apply:
     needs: plan
+    concurrency:
+      # Serialize writes per offer only (explicit Offer ID, otherwise app id).
+      # The plan is read-only and may overlap; different offers are independent
+      # resource trees and apply in parallel.
+      group: marketplace-offer-apply-${{ inputs.cloud }}-${{ inputs.product_code || inputs.appid }}
+      cancel-in-progress: false
+      queue: max
     if: github.repository == 'Websoft9/marketplace' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30

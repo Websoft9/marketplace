@@ -36,12 +36,15 @@ refresh all non-plan template configuration in either update type, never write a
 suggested plan `name`, `summary`, `description` in the summary. Label must remain
 Auto. Both branches retain artifacts and protected Environment approval. Azure
 saves Partner Center draft configuration only, without automatic publication.
-Azure runs are serialized publisher-wide; each execution independently overwrites
+Azure applies are serialized per offer (explicit Offer ID, otherwise application
+id); the read-only plan job and the optional status workflow are not serialized, so
+different applications plan and apply in parallel. Supply the explicit Offer ID for
+batch Azure updates so the lock key is exact. Each execution independently overwrites
 template-owned draft fields without a historical state branch or old-receipt gates.
 Apply waits for this execution's job/field verification. The optional status workflow
-shares that concurrency group and verifies a selected run's receipt artifact without
-publishing. AWS resolution and ChangeSet behavior
-remain unchanged; the shared workflow queue retains multiple pending runs.
+verifies a selected run's receipt artifact without publishing. AWS resolution and
+ChangeSet behavior remain unchanged; AWS applies keep their per-application queue and
+the shared workflow queue retains multiple pending runs.
 See [azure-offer-update.md](azure-offer-update.md) for the complete Azure contract,
 credentials, redaction and recovery rules. The remaining section describes AWS.
 
