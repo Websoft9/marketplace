@@ -326,8 +326,10 @@ resources plus two overview resources per selected version (eleven total for one
   verified against its own plan identity, independent of read-back order.
   No pricing or technical configuration is inferred from another offer.
 - Three `listing-asset` resources: Large, Medium and Small logo slots use the
-  authorized `https://libs.websoft9.com/marketplace/azure/vmlab-logo.png` source.
-  Product Ingestion ingests the source PNG; no external token is forwarded.
+  authorized `https://libs.websoft9.com/marketplace/azure/vmlab-logo.png` source
+  with a `sha256` query derived from the reviewed PNG. The versioned URL makes
+  ingestion reload changed bytes instead of retaining an older asset; no external
+  token is forwarded.
 - `commercial-marketplace-setup` and `reseller`: apply the template's explicit
   transactability and CSP/reseller policies, preserving other existing fields.
 - `requestPrivateOfferEnabled` defaults to true. `customer-leads` selects Azure

@@ -183,7 +183,10 @@ capability flags and OS/version copy are authoring claims, not verified image fa
   categories will be `preserved` or taken from the `template`.
 - Preview Audience is **replaced**, not appended: exactly one reviewed VMLab
   subscription remains. Template reseller/CSP opt-in and all three authorized
-  Offer logo slots are refreshed, even if unchanged.
+  Offer logo slots are refreshed, even if unchanged. The submitted source URL
+  carries the reviewed source hash as a query parameter, so Partner Center
+  re-ingests changed bytes instead of reusing a previously cached image under
+  the same URL.
 - Contacts, the preview subscription and CSP use the same validated vendor metadata
   as draft refresh. Both modes fetch and bind the logo
   bytes to approval. Missing/invalid configuration stops planning before any write.
@@ -274,17 +277,22 @@ publication.** Edits save Partner Center draft configuration, including for
 published offers. No submission, lifecycle or private-audience-sync resources are
 sent. No automatic preview/live publication, VM image upload or deployment occurs.
 After acceptance, the Action waits up to 600 seconds for this execution's configure
-jobs and checks edited/preserved fields. If a successful job's fields have not yet
-matched, read-back is checked again within the same wait budget. Reads are
-idempotent: a request timeout, throttling or 5xx during status/read-back is retried
-inside the budget instead of failing the run; each attempt's timeout is bounded by
-the remaining budget. If the budget ends before a definite result, the receipt is
-saved as `PENDING` with `verificationDeferred` and the read is reported, not
-hidden. The Action passes `--best-effort`, so an accepted request whose verification
-merely ran out of time exits 0 with a warning; a real job failure, business
-validation failure or field mismatch still exits nonzero. Missing
-image versions can fail business validation even after fields are saved; this is
-reported separately from actual field-save failures as described below.
+jobs and checks edited/preserved fields. A running job is polled until completion.
+Once the job is completed, read-back mismatches get only a short 30-second grace
+window to reflect eventual consistency; they must not consume the remaining wait
+budget. A persistent mismatch, or a terminal failed/cancelled job, ends verification
+as `REVIEW_REQUIRED` immediately after that grace. Reads are idempotent: a request
+timeout, throttling or 5xx during status/read-back is retried inside the budget
+instead of failing the run; each attempt's timeout is bounded by the remaining
+budget. If the budget ends before the job finishes or before read-back succeeds, the
+receipt is saved as `PENDING` with `verificationDeferred` and a specific
+`verificationReason` (`job-not-finished`, `fields-not-verified` or
+`verification-read-failed`), not hidden. The Action passes `--best-effort`, so an
+accepted request whose verification merely ran out of time exits 0 with a warning;
+a real job failure, business validation failure or field mismatch still exits
+nonzero. Missing image versions can fail business validation even after fields are
+saved; this is reported separately from actual field-save failures as described
+below.
 
 ### Current-execution verification and optional diagnostics
 
@@ -294,10 +302,12 @@ ingested logo bytes. It reports `PENDING`, `VERIFIED`, `VERIFIED_WITH_MASKED_SEC
 `DRAFT_SAVED_IMAGE_REQUIRED` or `REVIEW_REQUIRED`, separating
 `jobValidationPassed` from `resourceFieldsVerified`. A terminal verification/business
 failure returns nonzero after saving the sanitized result, except for the narrowly
-verified image-free draft case below. `--wait-seconds 0` (CLI
-default) makes a single diagnostic check and surfaces read errors; positive waits
-retry transient read failures, then return nonzero for an unconfirmed result unless
-`--best-effort` is set. No publication is requested.
+verified image-free draft case below; `--best-effort` never suppresses a confirmed
+field mismatch. `--wait-seconds 0` (CLI default) makes a single diagnostic check and
+surfaces read errors; positive waits poll a running job, retry transient read
+failures, and stop a completed job after the 30-second field grace. They return
+nonzero for an unconfirmed result unless `--best-effort` is set. No publication is
+requested.
 
 Logo byte read-back accounts for Partner Center rendering. The `azureLogoLarge`
 slot must still match the reviewed source PNG exactly (square, 216–350 px). Azure
@@ -306,7 +316,9 @@ source; those slots pass when the downloaded image is a square PNG of the docume
 rendition size, or when it still equals the source bytes (pre-existing assets are
 not always re-rendered). Renditions are never compared by hash to the source, which
 would fail every published update. Field hashes still bind the submitted URL slot,
-type, file name and listing.
+type, file name and listing. Because that URL carries the source hash, changed bytes
+produce a new ingestion source; reusing the bare URL would let Partner Center retain
+stale asset bytes for an existing asset ID.
 
 `Azure Offer Status` downloads the explicitly selected `receipt_artifact` from
 `source_run_id`, then verifies that receipt with a 300-second wait. It requires

@@ -169,7 +169,7 @@ def edit(tree, resource_type, **filters):
 
 
 def logos(tree, url):
-    draft.validate_url(url)
+    setup.validate_asset_url(url)
     listing = setup.resource(tree, "listing", kind="azureVM", languageId="en-us")
     rows = []
     for logo_type in setup.LOGO_TYPES:
@@ -187,7 +187,7 @@ def logos(tree, url):
 
 
 def build(tree, state, external, item, values, mode, contacts=None, audience=None, markets=None, leads_connection=None,
-          *, plan_report=None):
+          *, plan_report=None, logo_url=None):
     if mode not in MODES or state not in {"draft", "published"}:
         raise ValueError("unsupported update mode or publication state")
     template = read_json(draft.TEMPLATE)
@@ -262,7 +262,7 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
             plan_report.update(structure)
     if template["draftSetup"]["logoUrl"] != setup.LOGO_URL:
         raise ValueError("template logo source requires review before update")
-    rows.extend(logos(tree, template["draftSetup"]["logoUrl"]))
+    rows.extend(logos(tree, logo_url or template["draftSetup"]["logoUrl"]))
     validate_scope(rows, state)
     return {"$schema": draft.schema("configure"), "resources": rows}, generated
 
@@ -375,11 +375,12 @@ def overwrite_hash(payload):
 def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas=None,
                   leads_connection=None, lead_metadata=None):
     config, audience, markets = template_config(need_markets=False)
+    logo_metadata = setup.fetch_logo(timeout)
     if leads_connection is None:
         leads_connection, lead_metadata = azure_leads.connection(timeout)
     structure = {}
     payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection,
-                                  plan_report=structure)
+                                  plan_report=structure, logo_url=logo_metadata.get("logoSourceUrl"))
     category_source = structure.pop("categorySource", None)
     documents = schemas if schemas is not None else {}
     if state == "draft":
@@ -402,7 +403,7 @@ def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas
                 "recommendedPlans": recommended if state == "published" else [],
                 "planStructure": structure if state == "draft" else {"planWritesAllowed": False},
                 "categorySource": category_source,
-                **setup.fetch_logo(timeout), "customerLeads": lead_metadata}
+                **logo_metadata, "customerLeads": lead_metadata}
     return metadata, payload
 
 
@@ -505,6 +506,7 @@ def verify_record(record, token, timeout=60):
         if "planExternalId" in selector:
             plan = setup.resource(tree, "plan", identity={"externalId": selector.pop("planExternalId")})
             selector["plan"] = plan["id"]
+        row = None
         try:
             row = setup.resource(tree, kind, **selector)
             compared = updates.comparable(row)
@@ -526,8 +528,11 @@ def verify_record(record, token, timeout=60):
                     mismatches.append("customer-leads.connection")
             if expectation.get("verifyLogo") and record.get("logoSourceSha256"):
                 setup.verify_uploaded_logo(row, record["logoSourceSha256"], timeout)
+        except setup.LogoReadError:
+            raise
         except ValueError:
-            mismatches.append(kind + ".resource-or-logo")
+            label = kind if row is None or kind != "listing-asset" else f"{kind}.{row.get('type', 'asset')}"
+            mismatches.append(label)
     result.update({"resourceFieldsVerified": bool(record.get("verificationExpectations")) and not mismatches and not masked_secrets,
                    "nonSecretFieldsVerified": bool(record.get("verificationExpectations")) and not mismatches,
                    "maskedSecretFields": masked_secrets,

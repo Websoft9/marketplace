@@ -213,6 +213,19 @@ class AzureDraftSetupTests(unittest.TestCase):
         self.assertNotIn("private", str(caught.exception))
 
     @mock.patch("urllib.request.build_opener")
+    def test_logo_source_url_carries_the_content_hash(self, opener):
+        data = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + struct.pack(">II", 216, 216) + b"logo"
+        opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(data)
+        metadata = setup.fetch_logo()
+        expected = hashlib.sha256(data).hexdigest()
+        self.assertEqual(metadata["logoSource"], setup.LOGO_URL)
+        self.assertEqual(metadata["logoSourceSha256"], expected)
+        self.assertEqual(metadata["logoSourceUrl"], setup.LOGO_URL + "?sha256=" + expected)
+        setup.validate_asset_url(metadata["logoSourceUrl"])
+        with self.assertRaisesRegex(ValueError, "without credentials"):
+            azure_draft.validate_url(metadata["logoSourceUrl"])
+
+    @mock.patch("urllib.request.build_opener")
     def test_rendered_medium_and_small_logos_are_verified_by_their_slot_size(self, opener):
         def png(width, height, payload=b""):
             return b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + struct.pack(">II", width, height) + payload

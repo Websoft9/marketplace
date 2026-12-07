@@ -76,6 +76,16 @@ class AzureOfferUpdateTests(unittest.TestCase):
         self.assertEqual(len(logos), 3)
         self.assertTrue(all(row["url"] == setup.LOGO_URL for row in logos))
 
+    def test_logo_url_version_is_used_for_reingestion_and_binds_review(self):
+        versioned = setup.versioned_logo_url("a" * 64)
+        payload, _ = service.build(self.tree, "published", "test1234", ITEM, VERSIONS,
+                                   "Product information", CONTACTS, AUDIENCE, ["us", "gb"],
+                                   LEAD_CONNECTION, logo_url=versioned)
+        logos = [row for row in payload["resources"] if service.updates.kind(row) == "listing-asset"]
+        self.assertEqual([row["url"] for row in logos], [versioned] * 3)
+        baseline, _ = self.build("published")
+        self.assertNotEqual(service.overwrite_hash(payload), service.overwrite_hash(baseline))
+
     def test_published_overwrites_offer_settings_without_mutating_identity_or_plans(self):
         product = setup.resource(self.tree, "product")
         product["lifecycleState"] = "generallyAvailable"
@@ -1079,6 +1089,65 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED")
             sleep.assert_called_once()
+
+    def test_status_wait_retries_a_transient_logo_read_failure(self):
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64}
+        verified = {**record, "jobStatus": "completed", "jobResult": "succeeded",
+                    "resourceFieldsVerified": True, "jobValidationPassed": True}
+        read_error = setup.LogoReadError("uploaded logo bytes could not be verified")
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(commands.time, "sleep") as sleep, \
+             mock.patch.object(commands.time, "monotonic", return_value=0), \
+             mock.patch.object(service, "verify_record", side_effect=[read_error, verified]) as verify:
+            path = Path(tmp) / "receipt.json"
+            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path),
+                                              "--wait-seconds", "30"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED")
+            self.assertEqual(verify.call_count, 2)
+            sleep.assert_called_once()
+
+    def test_logo_mismatch_names_the_affected_slot(self):
+        payload, _ = self.build("published")
+        expectations = service.verification_expectations(payload, self.tree)
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB,
+                  "verificationExpectations": expectations, "logoSourceSha256": "a" * 64}
+        changed = {row.get("id") for row in payload["resources"] if row.get("id")}
+        saved = {"resources": [copy.deepcopy(row) for row in self.tree["resources"] if row.get("id") not in changed]
+                 + copy.deepcopy(payload["resources"])}
+        with mock.patch.object(service.pricing, "read_status",
+                               return_value={"jobStatus": "completed", "jobResult": "succeeded"}), \
+             mock.patch.object(setup, "get_tree", return_value=saved), \
+             mock.patch.object(setup, "verify_uploaded_logo", side_effect=ValueError("differs")):
+            status = service.verify_record(record, "token")
+            self.assertEqual(status["fieldMismatches"],
+                             ["listing-asset.azureLogoLarge", "listing-asset.azureLogoMedium",
+                              "listing-asset.azureLogoSmall"])
+            self.assertFalse(status["offerFieldsVerified"])
+
+    def test_status_wait_stops_at_grace_for_a_completed_field_mismatch(self):
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64}
+        mismatch = {**record, "jobStatus": "completed", "jobResult": "succeeded",
+                    "jobValidationPassed": True, "resourceFieldsVerified": False,
+                    "nonSecretFieldsVerified": False, "fieldMismatches": ["listing-asset.azureLogoLarge"]}
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(service.azure, "_access_token", return_value="token"), \
+             mock.patch.object(commands.time, "sleep") as sleep, \
+             mock.patch.object(commands.time, "monotonic", side_effect=[0, 0, 31, 31]), \
+             mock.patch.object(service, "verify_record", return_value=mismatch) as verify:
+            path = Path(tmp) / "receipt.json"
+            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path),
+                                              "--wait-seconds", "600", "--best-effort"])
+            self.assertEqual(result.exit_code, 1, result.output)
+            receipt = json.loads(path.read_text())
+            self.assertEqual(receipt["status"], "REVIEW_REQUIRED")
+            self.assertFalse(receipt.get("verificationDeferred"))
+            self.assertEqual(verify.call_count, 2)
+            sleep.assert_called_once()
+            self.assertLessEqual(sleep.call_args.args[0], 10)
 
     def test_status_wait_retries_a_transient_read_failure(self):
         record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64}

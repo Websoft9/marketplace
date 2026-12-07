@@ -17,6 +17,11 @@ from ..marketplace import load_json
 from ..offer import ROOT, load_special_cases
 
 
+# A completed configure job may need a moment for read-back to reflect edits.
+# Do not spend the full wait budget on a deterministic field mismatch.
+READBACK_GRACE_SECONDS = 30
+
+
 def single_app(_ctx, _param, value):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", value or ""):
         raise click.BadParameter("exactly one application id is required")
@@ -211,15 +216,12 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
         token = azure_market._access_token(60, "azure-vmlab")
         deadline = time.monotonic() + wait_seconds
 
-        def needs_wait(checked):
-            fields_verified = checked.get("resourceFieldsVerified") or (
-                checked.get("nonSecretFieldsVerified") and checked.get("maskedSecretFields"))
-            return checked.get("jobStatus") != "completed" or (
-                (checked.get("jobValidationPassed") or checked.get("onlyImagePrerequisitesFailed"))
-                and not fields_verified)
+        def fields_verified(checked):
+            return bool(checked.get("resourceFieldsVerified") or (
+                checked.get("nonSecretFieldsVerified") and checked.get("maskedSecretFields")))
 
         records = []
-        transient_reads = (azure_market.InventoryError, service.pricing.StatusReadError)
+        transient_reads = (azure_market.InventoryError, service.pricing.StatusReadError, service.setup.LogoReadError)
         for record in result["targets"]:
             # v1 receipts stored planHash only on the envelope. They can still
             # establish terminal job state, but cannot prove fields without hashes.
@@ -238,10 +240,16 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
                     raise ValueError("reconciled job does not identify this product")
                 record = {**record, "jobId": job_id, "requestState": "accepted"}
             checked, deferred = None, None
+            completed_since = None
             while True:
                 now = time.monotonic()
                 if wait_seconds and now >= deadline:
-                    deferred = deferred or ("verification-read-failed" if checked is None else "job-not-finished")
+                    if checked is None:
+                        deferred = "verification-read-failed"
+                    elif checked.get("jobStatus") != "completed":
+                        deferred = "job-not-finished"
+                    else:
+                        deferred = "fields-not-verified"
                     break
                 # Reads are idempotent: bound each attempt and retry within the budget.
                 remaining = max(1, int(min(60, deadline - now))) if wait_seconds else 60
@@ -252,8 +260,20 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
                     if not wait_seconds:
                         raise
                     checked, deferred = None, "verification-read-failed"
-                if checked is not None and (not wait_seconds or not needs_wait(checked)):
-                    break
+                if checked is not None:
+                    if checked.get("jobStatus") != "completed":
+                        completed_since = None
+                    else:
+                        completed_since = now if completed_since is None else completed_since
+                        if fields_verified(checked):
+                            break
+                        # A failed/cancelled job without the image-only exception is
+                        # terminal. A completed success, or the image exception, gets
+                        # a short read-back grace before an unmatched field is final.
+                        terminal = checked.get("jobResult") != "succeeded" and not checked.get(
+                            "onlyImagePrerequisitesFailed")
+                        if terminal or not wait_seconds or now - completed_since >= READBACK_GRACE_SECONDS:
+                            break
                 if not wait_seconds:
                     break
                 time.sleep(min(10, max(0, deadline - time.monotonic())))
