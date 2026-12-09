@@ -18,11 +18,12 @@ publisher (`azure`) is not enabled for updates.
   selected app, but cannot bypass authenticated seller ownership, VM identity,
   resource ownership or publication-state checks.
 - Submission evidence is used **only to choose write scope**, not to manage prior
-  requests: any live or preview evidence selects the conservative non-plan branch,
+  requests: any live or preview evidence selects the filtered-plan branch,
   regardless of pending/failed outcomes. The internal `published` scope label thus
   also covers preview/live-attempt offers and is not a claim that they are public.
-  Public/current product lifecycle evidence also forbids plan writes if the
-  submission listing is empty.
+  Public/current product lifecycle evidence also selects that branch if the
+  submission listing is empty. This branch reads authenticated live/preview
+  trees to distinguish new Draft plans from existing published plans' draft copies.
   A confirmed draft resource tree with draft-only or empty submission evidence
   selects the full draft branch. Malformed target evidence still stops the run.
   Absence from the storefront alone never proves that an offer is a draft.
@@ -46,7 +47,7 @@ Existing plan IDs are retained; current explicit non-commercial releases supply
 the copy through stable, explicitly defined source-order slots. Version tags are
 cleaned (leading `v` and non-meaningful suffixes) but never rejected for shape;
 if no explicit release remains, offer-level copy is refreshed and Plans are left
-untouched. **Daily updates never create or delete a plan or plan child resource.**
+untouched. **Pure-draft offer updates never create or delete a plan or plan child resource.**
 One selected version targets one slot; multiple selected versions target one slot
 each. Missing slots, surplus plans, unknown legacy IDs and ambiguous mappings are
 reported, not repaired implicitly. Surplus plans stay untouched, never receive
@@ -152,7 +153,7 @@ An existing image/SKU configuration incompatible with the template blocks refres
 image migration is not authorized. New plans have no image versions. Template
 capability flags and OS/version copy are authoring claims, not verified image facts.
 
-## Published: full offer refresh, no plan writes
+## Published: full offer refresh and filtered plan updates
 
 - **Product information** and **Asset** both refresh all non-plan template
   configuration. These choices remain accepted for workflow compatibility; they
@@ -183,13 +184,13 @@ capability flags and OS/version copy are authoring claims, not verified image fa
   categories will be `preserved` or taken from the `template`.
 - Preview Audience is **replaced**, not appended: exactly one reviewed VMLab
   subscription remains. Template reseller/CSP opt-in and all three authorized
-  Offer logo slots are refreshed, even if unchanged. The submitted source URL
-  carries the reviewed source hash as a query parameter, so Partner Center
-  re-ingests changed bytes instead of reusing a previously cached image under
-  the same URL.
+  Offer logo slots are refreshed, even if unchanged. An existing logo slot is
+  replaced by submitting its `lifecycleState: deleted` resource and a new
+  `listing-asset` without a durable ID in the same configure job; Partner Center
+  ingests the current source URL for the new asset. Uploaded image bytes are not
+  verified.
 - Contacts, the preview subscription and CSP use the same validated vendor metadata
-  as draft refresh. Both modes fetch and bind the logo
-  bytes to approval. Missing/invalid configuration stops planning before any write.
+  as draft refresh. Missing/invalid configuration stops planning before any write.
 - Customer leads use `leadDestination: "table"` and runtime-fetched `key1` from
   `vmlabdata`. `customer-leads` replaces the old destination configuration and
   preserves its existing durable ID, or creates the resource if missing.
@@ -197,16 +198,87 @@ capability flags and OS/version copy are authoring claims, not verified image fa
   by the template are preserved, not invented from unrelated offers. Only the
   supported offer configuration resources (`product`, `listing`, `property`,
   `price-and-availability-offer`, `reseller`, `listing-asset`,
-  `commercial-marketplace-setup`, `customer-leads`) are submitted (ten resources
-  including three logos for published offers);
+  `commercial-marketplace-setup`, `customer-leads`) are submitted (ten offer-level
+  resources including three logos, plus three logo deletions when the slots
+  already exist), plus the explicitly selected plan groups below;
   operational resources such as submissions/private-audience synchronization
   are never replayed. Non-English listing content and non-logo assets are preserved.
-- Neither mode sends a plan, plan-listing, plan pricing or plan technical resource,
-  or any resource containing a `plan` reference.
-  No draft/live plan is touched or created, even when a newer app version exists.
-- The Action summary shows suggested **name**, **summary**, **description** for
-  each current explicit non-commercial release, marked manual reference only and
-  **not submitted**. They are also retained in the artifact's `recommendedPlans`.
+
+### Candidate exclusions (published-offer branch)
+
+Start with all existing plans and exclude:
+
+- Names/aliases beginning with `LTS`, after trimming and case folding. Draft,
+  preview and live names are checked, so a renamed draft cannot evade protection.
+- Stopped-sale, deprecated, deleted or decommissioned/not-available plans in any
+  fetched snapshot. Exclusion is read-only: it never submits a lifecycle change.
+- Plan external IDs or technical `skuId` values containing an OS family name.
+  `config/os-catalog.json` is the single vocabulary; slug separators, joined names
+  and attached versions are supported (`ubuntu22`, `windows-server2022`). No OS
+  version allowlist is used. Newly generated IDs are OS-free too.
+- Non-Public or unverified audiences: the API evidence is
+  `price-and-availability-plan.audience == "public"`, **not** visibility or publication
+  status. A Public plan with `visibility: hidden` is not excluded just for being hidden.
+
+Malformed/duplicate identities and missing English plan listings are also reported
+and left untouched. All remaining plans are candidates, without a separate Live-only
+gate. Membership in live/preview trees determines status; only a plan absent from
+both authenticated snapshots is ranked as a new Draft plan. A published plan's draft
+copy is not a new Draft plan. Snapshot read/identity failures stop preparation rather
+than inventing state. A direct builder invocation without publication evidence
+performs offer-only edits and explicitly reports `planWritesAllowed: false`.
+
+### Version allocation and shortages
+
+- Clean explicit community versions use the existing source ordering and display
+  renderer. With no explicit version, no plan is updated or created.
+- Reserve full-version title matches globally before series matches. App name/ID,
+  case, separators and attached versions are recognized (`odoo19` / `Odoo 19`).
+  Numeric boundaries prevent `Odoo 1` from matching `Odoo 19`. A shared series that
+  cannot uniquely distinguish target releases is reported as ambiguous, not guessed.
+- Within equal-strength matches, new Draft plans precede Live/Preview candidates;
+  within that pool, choose the newest creation time. For remaining unmatched releases,
+  allocate remaining candidates by the same Draft-first/newest rule. Each existing
+  plan can receive only one version. A single candidate needs no creation timestamp.
+- Optional timezone-aware `plan.created` metadata is used only when actually returned
+  and consistent across snapshots. The current public plan schema does **not** declare
+  a creation timestamp, so its availability is not assumed. Missing, invalid,
+  conflicting or tied dates needed for selection produce skipped actions, not ID/
+  array-order/modified-time/submission-time fallbacks or unnecessary new plans.
+- Once usable candidates are exhausted, create one new Draft plan per remaining
+  release, with a deterministic `release-<version-slug>-<app/version-hash>` ID. IDs
+  must not collide with any existing plan, including excluded plans; the 100-plan
+  offer limit is respected. Conflicts/capacity require manual review.
+- Surplus and excluded plans remain unchanged, never receive duplicate copy and are
+  never deleted or actually deprecated. This selection policy does not use the
+  pure-draft branch's authored slot mappings.
+
+Selected existing plans receive **alias and English name/summary/description only**.
+Their pricing, trial, reservations, regions, markets, audiences, technical settings,
+SKUs and images are preserved. A fallback can change version wording; the review shows
+the previous name and states that the image's application version is **not verified**.
+Excluding OS-bearing IDs does not prove that retained images match the new copy.
+
+New plans receive the template's pricing, trial, reservations and technical defaults,
+Public audience, visible availability, reviewed markets minus template exclusions,
+matching technical SKU ID and `vmImageVersions: []`. No image is copied/uploaded and
+the plan is not publication-ready. All four resources are schema-validated as a group;
+an invalid group is skipped without preventing valid offer/plan actions.
+
+Review/report/receipt `planStructure` adds `candidates` (status, creation time/source),
+`excludedPlans`, `createdPlans`, reasons for updates/skips and preserved surplus IDs.
+`planSelectionHash` binds the approved action/Plan-ID/version assignments, not old
+names, ranking timestamps or other diagnostic metadata. Apply recomputes selection
+immediately before submission even if the draft resource snapshot did not change;
+changed assignments require a fresh review. Old pre-policy approvals are invalidated
+by the source hash (selection policy version and OS catalog are included). After a
+reviewed creation has already been saved, re-plan instead of replaying the old creation
+approval; existing-copy reruns with unchanged assignments remain supported.
+
+All changes still save **draft configuration only**, including edits to Live plans.
+No submission/private-audience-sync or lifecycle resource is sent. Status resolves
+new plan children by their allocated external IDs and verifies both edited and
+preserved resources; missing plans/children are field mismatches, not hidden success.
 
 ## Credentials and approval
 
@@ -239,11 +311,12 @@ snapshots. Plan schema v2 binds `overwriteHash`: a projection of authored fields
 excluding old values, allocated resource IDs and preserved non-template fields.
 Each updated plan's external ID is included in this projection; unmatched surplus
 plans are not authored. Existing plan markets/audiences and image versions remain
-preserved; authored mapping/catalog/template changes require a fresh review.
+preserved; authored mapping/catalog/template changes require a fresh review. Published
+offer plan actions additionally bind the filtered version assignments described above.
 
 Apply rebuilds against the current authenticated draft, verifies the target set,
-product identity, write scope, authored overwrite hash and reviewed logo bytes
-before any POST. Immediately before each submission it rechecks product/scope;
+product identity, write scope and authored overwrite hash before any POST.
+Immediately before each submission it rechecks product/scope;
 if the draft snapshot changed, it rebuilds against that latest tree and validates
 the authored values again. It never replays old preserved fields or refuses an
 update solely because the old draft changed. Identity/scope/source/asset/credential
@@ -297,28 +370,22 @@ below.
 ### Current-execution verification and optional diagnostics
 
 `mk offer azure-update status --receipt <azure-apply.json> --wait-seconds 600` reads job status and
-verifies edited and preserved configuration, including untouched plans/images and
-ingested logo bytes. It reports `PENDING`, `VERIFIED`, `VERIFIED_WITH_MASKED_SECRETS`,
-`DRAFT_SAVED_IMAGE_REQUIRED` or `REVIEW_REQUIRED`, separating
-`jobValidationPassed` from `resourceFieldsVerified`. A terminal verification/business
-failure returns nonzero after saving the sanitized result, except for the narrowly
-verified image-free draft case below; `--best-effort` never suppresses a confirmed
-field mismatch. `--wait-seconds 0` (CLI default) makes a single diagnostic check and
-surfaces read errors; positive waits poll a running job, retry transient read
-failures, and stop a completed job after the 30-second field grace. They return
-nonzero for an unconfirmed result unless `--best-effort` is set. No publication is
-requested.
+verifies edited and preserved configuration, including untouched plans/images.
+Logo slots are replaced from their per-slot source URLs on every update but their
+downloaded bytes are not verified. It reports `PENDING`, `VERIFIED`,
+`VERIFIED_WITH_MASKED_SECRETS`, `DRAFT_SAVED_IMAGE_REQUIRED` or `REVIEW_REQUIRED`,
+separating `jobValidationPassed` from `resourceFieldsVerified`. A terminal
+verification/business failure returns nonzero after saving the sanitized result,
+except for the narrowly verified image-free draft case below; `--best-effort`
+never suppresses a confirmed field mismatch. `--wait-seconds 0` (CLI default)
+makes a single diagnostic check and surfaces read errors; positive waits poll a
+running job, retry transient read failures, and stop a completed job after the
+30-second field grace. They return nonzero for an unconfirmed result unless
+`--best-effort` is set. No publication is requested.
 
-Logo byte read-back accounts for Partner Center rendering. The `azureLogoLarge`
-slot must still match the reviewed source PNG exactly (square, 216–350 px). Azure
-may re-render `azureLogoMedium` (90×90) and `azureLogoSmall` (48×48) from that
-source; those slots pass when the downloaded image is a square PNG of the documented
-rendition size, or when it still equals the source bytes (pre-existing assets are
-not always re-rendered). Renditions are never compared by hash to the source, which
-would fail every published update. Field hashes still bind the submitted URL slot,
-type, file name and listing. Because that URL carries the source hash, changed bytes
-produce a new ingestion source; reusing the bare URL would let Partner Center retain
-stale asset bytes for an existing asset ID.
+Field hashes still bind each submitted logo slot's type, file name and listing.
+The asset URL itself and the ingested image bytes are not part of read-back
+verification.
 
 `Azure Offer Status` downloads the explicitly selected `receipt_artifact` from
 `source_run_id`, then verifies that receipt with a 300-second wait. It requires

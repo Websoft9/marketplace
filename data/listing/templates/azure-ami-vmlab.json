@@ -55,7 +55,11 @@
     "categories": {
       "it-and-management-tools": ["business-applications"]
     },
-    "logoUrl": "https://libs.websoft9.com/marketplace/azure/vmlab-logo.png",
+    "logoUrls": {
+      "azureLogoLarge": "https://libs.websoft9.com/marketplace/azure/vmlab-logo-216.png",
+      "azureLogoMedium": "https://libs.websoft9.com/marketplace/azure/vmlab-logo-90.png",
+      "azureLogoSmall": "https://libs.websoft9.com/marketplace/azure/vmlab-logo-48.png"
+    },
     "plan": {
       "id": "standard",
       "name": "{branding.titleTrademark}{versions.choice}{editions.labelSpaced} on {os.display}",

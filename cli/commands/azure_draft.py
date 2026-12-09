@@ -258,8 +258,7 @@ def complete_status_command(offer_id):
             raise ValueError("setup outcome is unknown; inspect Partner Center before any retry")
         token = azure_market._access_token(60, "azure-vmlab")
         status = azure_draft_setup.verify(record["jobId"], record["productId"],
-                                         record["verificationExpectations"], token,
-                                         source_sha256=record["logoSourceSha256"])
+                                         record["verificationExpectations"], token)
         record.update(status)
         catalog_file.replace(path, json.dumps(record, indent=2) + "\n", expected=old)
         click.echo(json.dumps({k: v for k, v in record.items() if k != "verificationExpectations"}, indent=2))

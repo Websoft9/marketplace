@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import copy
-import hashlib
 import re
-import struct
 import urllib.parse
-import urllib.request
 
 from . import azure_draft as draft, azure_market as azure
 from .offer import digest, read_json
@@ -15,34 +12,31 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
 REFERENCES = ("wordpress", "mattermost", "mongodb")
-LOGO_URL = "https://libs.websoft9.com/marketplace/azure/vmlab-logo.png"
+LOGO_URLS = {
+    "azureLogoLarge": "https://libs.websoft9.com/marketplace/azure/vmlab-logo-216.png",
+    "azureLogoMedium": "https://libs.websoft9.com/marketplace/azure/vmlab-logo-90.png",
+    "azureLogoSmall": "https://libs.websoft9.com/marketplace/azure/vmlab-logo-48.png",
+}
 LOGO_TYPES = ("azureLogoLarge", "azureLogoMedium", "azureLogoSmall")
 
 
-class LogoReadError(ValueError):
-    """A retryable logo download failure; never contains a signed URL."""
+def logo_urls(setup):
+    """Read and validate the three authorized per-slot logo sources."""
+    value = setup.get("logoUrls") if isinstance(setup, dict) else None
+    if not isinstance(value, dict) or set(value) != set(LOGO_TYPES):
+        raise ValueError("template logoUrls must define exactly the three logo slots")
+    urls = {}
+    for logo_type in LOGO_TYPES:
+        url = value[logo_type]
+        if not isinstance(url, str):
+            raise ValueError("template logoUrls must contain HTTPS URLs")
+        draft.validate_url(url)
+        urls[logo_type] = url
+    return urls
 
 
-def versioned_logo_url(source_sha256):
-    """Content-version the source URL so ingestion re-fetches changed bytes.
-
-    Partner Center keeps the previously ingested image when an existing listing
-    asset is submitted with the same source URL. A hash-bearing query string
-    changes the source identity without changing the hosted file.
-    """
-    parsed = urllib.parse.urlsplit(LOGO_URL)
-    query = [(key, value) for key, value in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
-             if key != "sha256"]
-    query.append(("sha256", source_sha256))
-    return urllib.parse.urlunsplit(parsed._replace(query=urllib.parse.urlencode(query)))
-
-
-def validate_asset_url(url):
-    """Asset ingestion URLs may carry a version query, unlike listing links."""
-    parsed = urllib.parse.urlsplit(url)
-    if (parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password
-            or parsed.fragment):
-        raise ValueError("asset URLs must be unsigned HTTPS URLs without credentials")
+def logo_file_name(url):
+    return urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1]
 
 
 def get_tree(product_id, token, timeout=60):
@@ -162,23 +156,6 @@ def commercial_configuration(template):
     return copy.deepcopy(value)
 
 
-def fetch_logo(timeout=60):
-    request = urllib.request.Request(LOGO_URL, headers={"User-Agent": "Mozilla/5.0"})
-    try:
-        with urllib.request.build_opener(azure._NoRedirect()).open(request, timeout=timeout) as response:
-            data = response.read(5 * 1024 * 1024 + 1)
-    except Exception:
-        raise ValueError("could not download the authorized logo source") from None
-    if len(data) > 5 * 1024 * 1024 or data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 24:
-        raise ValueError("logo must be a PNG under 5 MiB")
-    width, height = struct.unpack(">II", data[16:24])
-    if width != height or not 216 <= width <= 350:
-        raise ValueError("large logo must be square, 216–350 pixels")
-    source_sha256 = hashlib.sha256(data).hexdigest()
-    return {"logoSource": LOGO_URL, "logoSourceUrl": versioned_logo_url(source_sha256),
-            "logoSourceSha256": source_sha256, "logoDimensions": [width, height]}
-
-
 def prepare(offer_id, token, timeout=60, *, item=None, values=None):
     from . import azure_offer_update, azure_draft_update
     target, state, offer_id, _ = azure_offer_update.target(offer_id, token, timeout)
@@ -196,9 +173,6 @@ def prepare(offer_id, token, timeout=60, *, item=None, values=None):
                       for rendered in rendered_plans]
     setup["plan"] = setup["plans"][0]
     _, category_source = categories_value(target, setup)
-    logo_metadata = fetch_logo(timeout)
-    if logo_metadata.get("logoSourceUrl"):
-        setup["logoUrl"] = logo_metadata["logoSourceUrl"]
     from . import azure_leads
     leads_connection, lead_metadata = azure_leads.connection(timeout)
     payload = build(target, contacts, audience, setup, leads_connection)
@@ -211,7 +185,7 @@ def prepare(offer_id, token, timeout=60, *, item=None, values=None):
                               for plan in rendered_plans],
                 "categorySource": category_source,
                 "payloadHash": digest(payload), "snapshotHash": azure_offer_update.updates.snapshot(target),
-                "customerLeads": lead_metadata, **logo_metadata}
+                "customerLeads": lead_metadata}
     return payload, metadata
 
 
@@ -242,13 +216,15 @@ def build(target, contacts, audience, setup, leads_connection=None):
              "plan": {"resourceName": ref}, "kind": "azureVM-plan", "languageId": "en-us",
              **{field: plan[field] for field in draft.PLAN_FIELDS}},
         ])
-    # Send the authorized source URL: Product Ingestion ingests the bytes into its asset store.
-    validate_asset_url(setup["logoUrl"])
+    # Send the authorized per-slot source URLs: Product Ingestion ingests the
+    # bytes into its asset store when each listing asset is created.
+    urls = logo_urls(setup)
     for logo_type in LOGO_TYPES:
+        url = urls[logo_type]
         payload["resources"].append({"$schema": draft.schema("listing-asset"), "product": product_id,
                                      "listing": listing["id"], "kind": "azure", "languageId": "en-us",
-                                     "type": logo_type, "url": setup["logoUrl"],
-                                      "fileName": "vmlab-logo.png", "friendlyName": "VMLab Logo"})
+                                     "type": logo_type, "url": url,
+                                     "fileName": logo_file_name(url), "friendlyName": "VMLab Logo"})
     template = read_json(draft.TEMPLATE)
     for kind, changes in (("commercial-marketplace-setup", commercial_configuration(template)),
                           ("reseller", template["resellConfiguration"])):
@@ -326,7 +302,7 @@ def validate(payload, product_id, expected_categories=None):
             raise ValueError("unexpected plan overview")
         draft.validate_plan_listing(plan_listing)
     for row, logo_type in zip(payload["resources"][end:end + 3], LOGO_TYPES):
-        if (row["type"] != logo_type or row["url"] != LOGO_URL or row["listing"] != listing["id"]
+        if (row["type"] != logo_type or row["url"] != LOGO_URLS[logo_type] or row["listing"] != listing["id"]
                 or row["kind"] != "azure" or row["languageId"] != "en-us"):
             raise ValueError("unauthorized logo source or target")
     template = read_json(draft.TEMPLATE)
@@ -426,7 +402,7 @@ def verification_expectations(payload):
     return output
 
 
-def verify(job_id, product_id, expectations, token, timeout=60, source_sha256=None):
+def verify(job_id, product_id, expectations, token, timeout=60):
     if not draft.JOB_ID.fullmatch(job_id) or not azure._PRODUCT_ID.fullmatch(product_id):
         raise ValueError("invalid setup job or product id")
     status = azure._request_json(azure.API_BASE + f"/configure/{job_id}/status?" +
@@ -461,7 +437,7 @@ def verify(job_id, product_id, expectations, token, timeout=60, source_sha256=No
             if digest(value) != expected_hash:
                 # Azure normalizes an imported logo's friendly name to its filename.
                 if (selector["resource"] == "listing-asset" and key == "friendlyName"
-                        and value == row.get("fileName") == "vmlab-logo.png"
+                        and value == row.get("fileName")
                         and expected_hash == digest("VMLab Logo")):
                     continue
                 raise ValueError(f"setup read-back mismatch: {selector['resource']}.{key}")
@@ -482,57 +458,6 @@ def verify(job_id, product_id, expectations, token, timeout=60, source_sha256=No
     durable_ids = {row["identity"]["externalId"]: row["id"] for row in plans}
     result.update({"targetType": "draft", "setupVerified": not masked_secrets,
                    "setupNonSecretFieldsVerified": True, "maskedSecretFields": masked_secrets,
-                   "planDurableId": durable_ids["standard"], "planDurableIds": durable_ids,
-                   "logosVerified": len(LOGO_TYPES)})
-    if source_sha256 is not None:
-        if not re.fullmatch(r"[0-9a-f]{64}", source_sha256):
-            raise ValueError("invalid source logo hash")
-        assets = [r for r in tree["resources"] if r.get("$schema", "").split("/")[-2] == "listing-asset"
-                  and r.get("type") in LOGO_TYPES]
-        if len(assets) != len(LOGO_TYPES):
-            raise ValueError("expected three saved logo assets")
-        for asset in assets:
-            verify_uploaded_logo(asset, source_sha256, timeout)
-        result["logoBytesVerified"] = True
+                   "planDurableId": durable_ids["standard"], "planDurableIds": durable_ids})
     return result
 
-
-LOGO_RENDITIONS = {"azureLogoMedium": (90, 90), "azureLogoSmall": (48, 48)}
-LOGO_LARGE_RANGE = (216, 350)
-
-
-def verify_uploaded_logo(asset, source_sha256, timeout=60):
-    """Read ingested bytes without forwarding the API token or revealing signed URLs.
-
-    Partner Center may re-render the medium and small slots from the submitted
-    source. Those renditions cannot match the source hash, so their documented
-    square size is accepted instead; the large slot must keep the exact source.
-    Unresized legacy assets are accepted for every slot.
-    """
-    url = asset.get("url", "")
-    parsed = urllib.parse.urlsplit(url)
-    if (parsed.scheme != "https" or parsed.hostname != "listingfile.ingestion.marketplace.microsoft.com"
-            or parsed.username or parsed.password or parsed.fragment):
-        raise ValueError("uploaded logo did not resolve to Microsoft's asset store")
-    try:
-        request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.build_opener(azure._NoRedirect()).open(request, timeout=timeout) as response:
-            data = response.read(5 * 1024 * 1024 + 1)
-    except Exception:
-        raise LogoReadError("uploaded logo bytes could not be verified") from None
-    if len(data) > 5 * 1024 * 1024 or data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("uploaded logo differs from the approved source PNG")
-    exact = hashlib.sha256(data).hexdigest() == source_sha256
-    logo_type = asset.get("type")
-    if logo_type == "azureLogoLarge" or logo_type in LOGO_RENDITIONS:
-        if len(data) < 24:
-            raise ValueError("uploaded logo differs from the approved source PNG")
-        width, height = struct.unpack(">II", data[16:24])
-        if logo_type == "azureLogoLarge":
-            valid = exact and width == height and LOGO_LARGE_RANGE[0] <= width <= LOGO_LARGE_RANGE[1]
-        else:
-            valid = width == height and (exact or (width, height) == LOGO_RENDITIONS[logo_type])
-    else:
-        valid = exact
-    if not valid:
-        raise ValueError("uploaded logo differs from the approved source PNG")

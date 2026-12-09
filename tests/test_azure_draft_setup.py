@@ -2,10 +2,7 @@ from __future__ import annotations
 
 import copy
 import base64
-import hashlib
-import io
 import json
-import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,7 +72,8 @@ class AzureDraftSetupTests(unittest.TestCase):
         self.assertEqual(availability["previewAudiences"], [self.audience])
         self.assertEqual(plan["identity"], {"externalId": "standard"})
         self.assertEqual(plan_listing["name"], "Activepieces 0.92 on Ubuntu 26.04 LTS")
-        self.assertEqual([r["url"] for r in self.payload["resources"][5:8]], [setup.LOGO_URL] * 3)
+        self.assertEqual([r["url"] for r in self.payload["resources"][5:8]],
+                         [setup.LOGO_URLS[logo_type] for logo_type in setup.LOGO_TYPES])
 
     def test_existing_categories_are_preserved_and_a_blank_selection_uses_template(self):
         template = read_json(azure_draft.TEMPLATE)["draftSetup"]["categories"]
@@ -199,63 +197,6 @@ class AzureDraftSetupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "never-published"):
             setup.prepare("ap7k3m9x", "token")
 
-    @mock.patch("urllib.request.build_opener")
-    def test_uploaded_logo_verification_does_not_forward_token(self, opener):
-        data = b"\x89PNG\r\n\x1a\n" + b"example logo"
-        opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(data)
-        asset = {"url": "https://listingfile.ingestion.marketplace.microsoft.com/example?sig=private"}
-        setup.verify_uploaded_logo(asset, hashlib.sha256(data).hexdigest())
-        request = opener.return_value.open.call_args.args[0]
-        self.assertIsNone(request.get_header("Authorization"))
-        asset["url"] = "https://example.com/redirected?sig=private"
-        with self.assertRaises(ValueError) as caught:
-            setup.verify_uploaded_logo(asset, hashlib.sha256(data).hexdigest())
-        self.assertNotIn("private", str(caught.exception))
-
-    @mock.patch("urllib.request.build_opener")
-    def test_logo_source_url_carries_the_content_hash(self, opener):
-        data = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + struct.pack(">II", 216, 216) + b"logo"
-        opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(data)
-        metadata = setup.fetch_logo()
-        expected = hashlib.sha256(data).hexdigest()
-        self.assertEqual(metadata["logoSource"], setup.LOGO_URL)
-        self.assertEqual(metadata["logoSourceSha256"], expected)
-        self.assertEqual(metadata["logoSourceUrl"], setup.LOGO_URL + "?sha256=" + expected)
-        setup.validate_asset_url(metadata["logoSourceUrl"])
-        with self.assertRaisesRegex(ValueError, "without credentials"):
-            azure_draft.validate_url(metadata["logoSourceUrl"])
-
-    @mock.patch("urllib.request.build_opener")
-    def test_rendered_medium_and_small_logos_are_verified_by_their_slot_size(self, opener):
-        def png(width, height, payload=b""):
-            return b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + struct.pack(">II", width, height) + payload
-
-        source = png(216, 216, b"source")
-        source_hash = hashlib.sha256(source).hexdigest()
-        cases = (
-            ("azureLogoLarge", source, True),
-            ("azureLogoMedium", png(90, 90, b"rendered"), True),
-            ("azureLogoSmall", png(48, 48, b"rendered"), True),
-            ("azureLogoMedium", source, True),
-            ("azureLogoSmall", source, True),
-            ("azureLogoMedium", png(91, 91, b"rendered"), False),
-            ("azureLogoSmall", png(90, 90, b"rendered"), False),
-            ("azureLogoMedium", png(90, 120, b"rendered"), False),
-            ("azureLogoLarge", png(216, 216, b"different"), False),
-            ("azureLogoLarge", png(200, 200, b"different"), False),
-        )
-        for logo_type, data, valid in cases:
-            with self.subTest(logo_type=logo_type, size=struct.unpack(">II", data[16:24])):
-                opener.return_value.open.return_value.__enter__.return_value = io.BytesIO(data)
-                asset = {"url": "https://listingfile.ingestion.marketplace.microsoft.com/logo?sig=private",
-                         "type": logo_type}
-                if valid:
-                    setup.verify_uploaded_logo(asset, source_hash)
-                else:
-                    with self.assertRaises(ValueError) as caught:
-                        setup.verify_uploaded_logo(asset, source_hash)
-                    self.assertNotIn("private", str(caught.exception))
-
     @mock.patch.object(setup.azure, "_request_json")
     @mock.patch.object(setup, "get_tree")
     def test_readback_checks_hashes_without_exposing_private_values(self, get_tree, request):
@@ -268,7 +209,6 @@ class AzureDraftSetupTests(unittest.TestCase):
             row["friendlyName"] = row["fileName"]
         result = setup.verify(JOB, PRODUCT, setup.verification_expectations(self.payload), "token")
         self.assertTrue(result["setupVerified"])
-        self.assertEqual(result["logosVerified"], 3)
         saved[1]["supportContact"]["email"] = "changed@example.com"
         with self.assertRaises(ValueError) as caught:
             setup.verify(JOB, PRODUCT, setup.verification_expectations(self.payload), "token")
@@ -305,8 +245,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         item = {"id": "neo4j", "trademark": "Neo4j", "overview": "Graph database", "summary": "Graph database"}
         with mock.patch.object(updates, "target", return_value=(tree, "draft", "test1234", {})), \
              mock.patch.object(updates, "template_config", return_value=(self.contacts, self.audience, None)), \
-             mock.patch.object(setup, "reference_details") as references, \
-             mock.patch.object(setup, "fetch_logo", return_value={}):
+             mock.patch.object(setup, "reference_details") as references:
             payload, metadata = setup.prepare("test1234", "token", item=item, values=["5.26"])
             references.assert_not_called()
             self.assertEqual(metadata["app"], "neo4j")
@@ -322,8 +261,7 @@ class AzureDraftSetupTests(unittest.TestCase):
         for versions in (["5.26"], ["5.26", "4.4"], ["5.26", "4.4", "3.5"]):
             with self.subTest(versions=versions), \
                  mock.patch.object(updates, "target", return_value=(tree, "draft", "test1234", {})), \
-                 mock.patch.object(updates, "template_config", return_value=(self.contacts, self.audience, None)), \
-                 mock.patch.object(setup, "fetch_logo", return_value={}):
+                 mock.patch.object(updates, "template_config", return_value=(self.contacts, self.audience, None)):
                 payload, metadata = setup.prepare("test1234", "token", item=item, values=versions)
                 expected_ids = ["standard", "release-2", "release-3"][:len(versions)]
                 self.assertEqual(metadata["planIds"], expected_ids)

@@ -35,7 +35,7 @@ def inputs(fn):
         click.option("--versions", default=VERSIONS_URL, metavar="SOURCE"),
         click.option("--product-catalog", default=CATALOG_URL, metavar="SOURCE"),
         click.option("--update-type", type=click.Choice(service.MODES), default="Product information",
-                     help="Both choices refresh full template configuration; published plans are excluded."),
+                     help="Both choices refresh offer configuration; published plans use filtered version selection."),
     ):
         fn = option(fn)
     return fn
@@ -145,10 +145,11 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
             result["status"] = "PREPARED"
             for reviewed, target_row, payload in zip(plan["targets"], fresh["targets"], payloads):
                 try:
-                    tree, state, _, _ = service.target(target_row["offerId"], token)
+                    tree, state, _, _ = service.target(target_row["offerId"], token, include_plan_evidence=True)
                     if state != reviewed["publicationState"] or tree["root"] != reviewed["productId"]:
                         raise ValueError("offer identity or write scope changed")
-                    if service.updates.snapshot(tree) != target_row["snapshotHash"]:
+                    if (service.updates.snapshot(tree) != target_row["snapshotHash"]
+                            or (state == "published" and service.selection.EVIDENCE_KEY in tree)):
                         # Draft drift is expected: rebuild over the latest resource
                         # IDs/preserved fields, rather than replaying stale data.
                         target_row, payload = service.prepare_offer(
@@ -164,9 +165,9 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                           "publicationState": state, "payloadHash": target_row["payloadHash"],
                           "planHash": plan["planHash"], "platform": "azure-vmlab",
                           "verificationExpectations": service.verification_expectations(payload, tree),
-                          "logoSourceSha256": target_row.get("logoSourceSha256"),
                           "customerLeads": target_row.get("customerLeads"),
-                          "planStructure": target_row.get("planStructure", {}),
+                           "planStructure": target_row.get("planStructure", {}),
+                           "planSelectionHash": target_row.get("planSelectionHash"),
                           "categorySource": target_row.get("categorySource"),
                           "requestState": "prepared-outcome-unknown"}
                 result["targets"].append(record)
@@ -221,7 +222,7 @@ def status_command(receipt, github_state, job_id, approve_plan_hash, wait_second
                 checked.get("nonSecretFieldsVerified") and checked.get("maskedSecretFields")))
 
         records = []
-        transient_reads = (azure_market.InventoryError, service.pricing.StatusReadError, service.setup.LogoReadError)
+        transient_reads = (azure_market.InventoryError, service.pricing.StatusReadError)
         for record in result["targets"]:
             # v1 receipts stored planHash only on the envelope. They can still
             # establish terminal job state, but cannot prove fields without hashes.

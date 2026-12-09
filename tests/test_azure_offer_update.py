@@ -53,7 +53,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
     def build(self, state="draft", mode="Product information", tree=None, values=VERSIONS):
         return service.build(tree or self.tree, state, "test1234", ITEM, values, mode, CONTACTS, AUDIENCE, ["us", "gb"], LEAD_CONNECTION)
 
-    def test_published_product_information_never_sends_any_plan_resource(self):
+    def test_published_without_plan_evidence_keeps_offer_only_scope(self):
         payload, suggestions = self.build("published")
         self.assertEqual({service.updates.kind(row) for row in payload["resources"]}, service.OFFER_RESOURCES)
         self.assertFalse(any("plan" in row for row in payload["resources"]))
@@ -68,25 +68,47 @@ class AzureOfferUpdateTests(unittest.TestCase):
         self.assertTrue(setup.resource(payload, "commercial-marketplace-setup")["requestPrivateOfferEnabled"])
         self.assertEqual(setup.resource(payload, "customer-leads")["leadDestination"], "table")
 
+    def test_existing_logos_are_replaced_by_delete_and_create(self):
+        tree = copy.deepcopy(self.tree)
+        listing = setup.resource(tree, "listing")
+        asset_id = "listing-asset/" + PRODUCT.split("/", 1)[1] + "/public/main/default/en-us/azurelogolarge/1"
+        tree["resources"].append({"$schema": draft.schema("listing-asset"), "id": asset_id,
+                                  "product": PRODUCT, "listing": listing["id"], "kind": "azure",
+                                  "languageId": "en-us", "type": "azureLogoLarge",
+                                  "url": "https://listingfile.ingestion.marketplace.microsoft.com/old?sig=private",
+                                  "fileName": "old.png", "friendlyName": "old.png"})
+        payload, _ = self.build("published", tree=tree)
+        deletes = [row for row in payload["resources"] if row.get("lifecycleState") == "deleted"]
+        creates = [row for row in payload["resources"]
+                   if service.updates.kind(row) == "listing-asset" and "lifecycleState" not in row]
+        self.assertEqual([row["id"] for row in deletes], [asset_id])
+        self.assertTrue(all("id" not in row for row in creates))
+        self.assertEqual({row["type"] for row in creates}, set(setup.LOGO_TYPES))
+        baseline, _ = self.build("published")
+        self.assertEqual(service.overwrite_hash(payload), service.overwrite_hash(baseline))
+        expectations = service.verification_expectations(payload, tree)
+        asset_expectations = [entry for entry in expectations
+                              if entry["selector"]["resource"] == "listing-asset"]
+        self.assertEqual(len(asset_expectations), len(setup.LOGO_TYPES))
+        self.assertTrue(all("id" not in entry["selector"] for entry in asset_expectations))
+
+    def test_logo_delete_scope_rejects_another_product(self):
+        row = {"$schema": draft.schema("listing-asset"),
+               "id": "listing-asset/other-product/public/main/default/en-us/azurelogolarge/1",
+               "product": PRODUCT, "listing": "listing/old", "kind": "azure", "languageId": "en-us",
+               "type": "azureLogoLarge", "lifecycleState": "deleted"}
+        with self.assertRaisesRegex(ValueError, "another product"):
+            service.validate_scope([row], "published")
+
     def test_published_assets_refresh_same_full_offer_configuration(self):
         payload, _ = self.build("published", "Asset")
         information, _ = self.build("published", "Product information")
         self.assertEqual(payload, information)
         logos = [row for row in payload["resources"] if service.updates.kind(row) == "listing-asset"]
         self.assertEqual(len(logos), 3)
-        self.assertTrue(all(row["url"] == setup.LOGO_URL for row in logos))
+        self.assertTrue(all(row["url"] == setup.LOGO_URLS[row["type"]] for row in logos))
 
-    def test_logo_url_version_is_used_for_reingestion_and_binds_review(self):
-        versioned = setup.versioned_logo_url("a" * 64)
-        payload, _ = service.build(self.tree, "published", "test1234", ITEM, VERSIONS,
-                                   "Product information", CONTACTS, AUDIENCE, ["us", "gb"],
-                                   LEAD_CONNECTION, logo_url=versioned)
-        logos = [row for row in payload["resources"] if service.updates.kind(row) == "listing-asset"]
-        self.assertEqual([row["url"] for row in logos], [versioned] * 3)
-        baseline, _ = self.build("published")
-        self.assertNotEqual(service.overwrite_hash(payload), service.overwrite_hash(baseline))
-
-    def test_published_overwrites_offer_settings_without_mutating_identity_or_plans(self):
+    def test_published_without_plan_evidence_preserves_identity_and_plans(self):
         product = setup.resource(self.tree, "product")
         product["lifecycleState"] = "generallyAvailable"
         prop = setup.resource(self.tree, "property")
@@ -96,8 +118,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
         availability["previewAudiences"] = [{"type": "subscription", "id": JOB, "label": "Old"}, AUDIENCE]
         listing = setup.resource(self.tree, "listing")
         listing["supportContact"] = {**CONTACT, "email": "old@example.com"}
-        # Published plan/image settings may be incompatible with the draft
-        # template: neither mode may inspect, repair or submit those resources.
+        # Without authenticated plan evidence neither mode may submit plan edits.
         setup.resource(self.tree, "virtual-machine-plan-technical-configuration")["vmImageVersions"] = [
             {"versionNumber": "1.0.0", "source": "private-image-uri"}]
         before = copy.deepcopy(self.tree)
@@ -195,7 +216,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "reviewed contact and audience"):
                             service.build(self.tree, state, "test1234", ITEM, VERSIONS, mode, contacts, audience)
 
-    def test_scope_blocks_all_published_plan_children_and_operational_resources(self):
+    def test_scope_blocks_unauthorized_published_plans_and_operational_resources(self):
         for kind in service.PLAN_RESOURCES | {"submission", "unknown-resource",
                                               "price-and-availability-update-private-audiences"}:
             with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "forbidden"):
@@ -400,8 +421,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
             if any(service.updates.kind(row) in service.PLAN_RESOURCES for row in payload["resources"]):
                 raise ValueError("private schema failure must not be reported")
         with mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)), \
-             mock.patch.object(setup, "validate_current_schemas", side_effect=schemas), \
-             mock.patch.object(setup, "fetch_logo", return_value={}):
+             mock.patch.object(setup, "validate_current_schemas", side_effect=schemas):
             metadata, payload = service.prepare_offer(self.tree, "draft", "test1234", ITEM, VERSIONS, "Product information")
         self.assertFalse({service.updates.kind(row) for row in payload["resources"]} & service.PLAN_RESOURCES)
         self.assertEqual(metadata["planStructure"]["updatedPlans"], [])
@@ -458,10 +478,10 @@ class AzureOfferUpdateTests(unittest.TestCase):
         with mock.patch.object(service, "resolve", return_value=["test1234"]), \
              mock.patch.object(service, "target", return_value=(self.tree, state, "test1234", {})), \
              mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, ["us"])), \
-             mock.patch.object(setup, "validate_current_schemas"), mock.patch.object(setup, "fetch_logo", return_value={}):
+             mock.patch.object(setup, "validate_current_schemas"):
              return service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token", "test1234")
 
-    def test_prepare_published_fetches_reviewed_configuration_and_logo_in_both_modes(self):
+    def test_prepare_published_fetches_reviewed_configuration_in_both_modes(self):
         for mode in service.MODES:
             for with_plans in (True, False):
                 tree = copy.deepcopy(self.tree)
@@ -472,13 +492,10 @@ class AzureOfferUpdateTests(unittest.TestCase):
                      mock.patch.object(service, "resolve", return_value=["test1234"]), \
                      mock.patch.object(service, "target", return_value=(tree, "published", "test1234", {})), \
                      mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)) as metadata, \
-                     mock.patch.object(setup, "validate_current_schemas") as schemas, \
-                     mock.patch.object(setup, "fetch_logo", return_value={"logoSourceSha256": "reviewed-logo"}) as logo:
+                     mock.patch.object(setup, "validate_current_schemas") as schemas:
                     plan, payloads = service.prepare(ITEM, VERSIONS, IDENTITIES, mode, "token", "test1234")
                     metadata.assert_called_once_with(need_markets=False)
-                    logo.assert_called_once_with(60)
                     schemas.assert_called_once_with(payloads[0], 60, documents={})
-                    self.assertEqual(plan["targets"][0]["logoSourceSha256"], "reviewed-logo")
                     self.assertFalse(plan["publicationRequested"])
                     self.assertEqual({row["resource"] for row in plan["targets"][0]["changes"]}, service.OFFER_RESOURCES)
                     self.assertIn("Preview audiences are replaced", service.markdown(plan))
@@ -692,8 +709,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
                          mock.patch.object(service, "target", return_value=(tree, state, "test1234", {})), \
                          mock.patch.object(setup, "get_tree") as get_tree, \
                          mock.patch.object(setup, "reference_details") as references, \
-                         mock.patch.object(setup, "validate_current_schemas"), \
-                         mock.patch.object(setup, "fetch_logo", return_value={}):
+                         mock.patch.object(setup, "validate_current_schemas"):
                         plan, payloads = service.prepare(ITEM, VERSIONS, IDENTITIES, mode, "token", "test1234")
                         get_tree.assert_not_called()
                         references.assert_not_called()
@@ -987,7 +1003,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
         with mock.patch.object(service, "resolve", return_value=["test1234"]), \
              mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
              mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)), \
-             mock.patch.object(setup, "validate_current_schemas"), mock.patch.object(setup, "fetch_logo", return_value={}):
+             mock.patch.object(setup, "validate_current_schemas"):
             first, _ = service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token", "test1234")
             import base64
             rotated = LEAD_CONNECTION.split("AccountKey=")[0] + "AccountKey=" + base64.b64encode(b"rotated-test-key".ljust(64, b"x")).decode() + ";EndpointSuffix=core.windows.net"
@@ -1029,7 +1045,7 @@ class AzureOfferUpdateTests(unittest.TestCase):
              mock.patch.object(service, "target", side_effect=[(self.tree, "published", "test1234", {}),
                                                               (latest, "published", "test1234", {})]), \
              mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)), \
-             mock.patch.object(setup, "validate_current_schemas"), mock.patch.object(setup, "fetch_logo", return_value={}), \
+             mock.patch.object(setup, "validate_current_schemas"), \
              mock.patch.object(draft, "_post_validated", return_value={"jobId": JOB}) as post:
             path, output = Path(tmp) / "plan.json", Path(tmp) / "receipt.json"
             path.write_text(json.dumps(plan))
@@ -1045,11 +1061,11 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual([row for row in latest["resources"] if service.updates.kind(row) in service.PLAN_RESOURCES], latest_plans)
             self.assertEqual(json.loads(output.read_text())["targets"][0]["payloadHash"], digest(payload))
 
-    def test_identity_scope_and_logo_changes_still_require_review(self):
+    def test_identity_and_scope_changes_still_require_review(self):
         plan, _ = self.prepared()
         reviewed = plan["targets"][0]
         for key, value in (("offerId", "other123"), ("productId", "product/other"),
-                           ("publicationState", "draft"), ("logoSourceSha256", "changed-logo")):
+                           ("publicationState", "draft")):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "changed"):
                 service.validate_overwrite(reviewed, {**reviewed, key: value})
 
@@ -1089,43 +1105,6 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED")
             sleep.assert_called_once()
-
-    def test_status_wait_retries_a_transient_logo_read_failure(self):
-        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64}
-        verified = {**record, "jobStatus": "completed", "jobResult": "succeeded",
-                    "resourceFieldsVerified": True, "jobValidationPassed": True}
-        read_error = setup.LogoReadError("uploaded logo bytes could not be verified")
-        with tempfile.TemporaryDirectory() as tmp, \
-             mock.patch.object(service.azure, "_access_token", return_value="token"), \
-             mock.patch.object(commands.time, "sleep") as sleep, \
-             mock.patch.object(commands.time, "monotonic", return_value=0), \
-             mock.patch.object(service, "verify_record", side_effect=[read_error, verified]) as verify:
-            path = Path(tmp) / "receipt.json"
-            path.write_text(json.dumps({"platform": "azure-vmlab", "planHash": "a" * 64, "targets": [record]}))
-            result = CliRunner().invoke(cli, ["offer", "azure-update", "status", "--receipt", str(path),
-                                              "--wait-seconds", "30"])
-            self.assertEqual(result.exit_code, 0, result.output)
-            self.assertEqual(json.loads(path.read_text())["status"], "VERIFIED")
-            self.assertEqual(verify.call_count, 2)
-            sleep.assert_called_once()
-
-    def test_logo_mismatch_names_the_affected_slot(self):
-        payload, _ = self.build("published")
-        expectations = service.verification_expectations(payload, self.tree)
-        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB,
-                  "verificationExpectations": expectations, "logoSourceSha256": "a" * 64}
-        changed = {row.get("id") for row in payload["resources"] if row.get("id")}
-        saved = {"resources": [copy.deepcopy(row) for row in self.tree["resources"] if row.get("id") not in changed]
-                 + copy.deepcopy(payload["resources"])}
-        with mock.patch.object(service.pricing, "read_status",
-                               return_value={"jobStatus": "completed", "jobResult": "succeeded"}), \
-             mock.patch.object(setup, "get_tree", return_value=saved), \
-             mock.patch.object(setup, "verify_uploaded_logo", side_effect=ValueError("differs")):
-            status = service.verify_record(record, "token")
-            self.assertEqual(status["fieldMismatches"],
-                             ["listing-asset.azureLogoLarge", "listing-asset.azureLogoMedium",
-                              "listing-asset.azureLogoSmall"])
-            self.assertFalse(status["offerFieldsVerified"])
 
     def test_status_wait_stops_at_grace_for_a_completed_field_mismatch(self):
         record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB, "planHash": "a" * 64}

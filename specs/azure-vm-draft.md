@@ -325,11 +325,13 @@ resources plus two overview resources per selected version (eleven total for one
   Each `plan-listing` supplies its English name, summary and description and is
   verified against its own plan identity, independent of read-back order.
   No pricing or technical configuration is inferred from another offer.
-- Three `listing-asset` resources: Large, Medium and Small logo slots use the
-  authorized `https://libs.websoft9.com/marketplace/azure/vmlab-logo.png` source
-  with a `sha256` query derived from the reviewed PNG. The versioned URL makes
-  ingestion reload changed bytes instead of retaining an older asset; no external
-  token is forwarded.
+- Three `listing-asset` resources: Large, Medium and Small logo slots use their
+  own authorized source URLs on every update:
+  `vmlab-logo-216.png`, `vmlab-logo-90.png` and `vmlab-logo-48.png` under
+  `https://libs.websoft9.com/marketplace/azure/`. An existing slot is deleted
+  (`lifecycleState: deleted`) and re-created without a durable ID so Partner
+  Center ingests the current image. Uploaded image bytes are not verified; no
+  external token is forwarded.
 - `commercial-marketplace-setup` and `reseller`: apply the template's explicit
   transactability and CSP/reseller policies, preserving other existing fields.
 - `requestPrivateOfferEnabled` defaults to true. `customer-leads` selects Azure
@@ -462,10 +464,9 @@ The subsequent approved setup job `74e549ac-eb8c-4cd1-ba51-7da9c93f5aba`
 completed with `succeeded` on 2026-11-27. Read-back verified the unamended
 standard contract, selected category, both contact records, exactly one
 VMLab preview subscription, the `standard` plan overview and three logo
-slots. The ingested asset bytes matched the specified source PNG. Azure
-normalizes the imported logo's friendly name to its filename; verification
-handles only this observed normalization. The source image is 216×216 and
-the asset store retains its original bytes for each slot.
+slots. Azure normalizes the imported logo's friendly name to its filename;
+verification handles only this observed normalization. The source image is
+216×216. Logo image bytes are not verified after upload.
 Plan durable ID:
 `plan/0c143bb0-fe9f-41a0-8f15-0a34f308ec1b/ebc4a2e6-d09f-4d4b-b2af-b3085c7b5c01`.
 At that setup stage, VM image/versions and pricing were still unconfigured.
