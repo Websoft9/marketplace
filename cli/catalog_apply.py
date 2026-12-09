@@ -14,10 +14,13 @@ def apply(
     app_ids: tuple[str, ...] | None, fields: tuple[str, ...], skip_invalid: bool = False,
     reference: dict[str, Any] | list[Any] | None = None,
 ) -> dict[str, Any]:
-    allowed_fields = set(catalog_verify.GENERATED_FIELDS) | {"description", "industry"}
+    allowed_fields = set(catalog_verify.GENERATED_FIELDS) | {
+        "description", "industry", "BundledComponents",
+    }
     if not fields or set(fields) - allowed_fields:
         raise ValueError(
-            "apply requires a non-empty subset of generated fields, description or industry"
+            "apply requires a non-empty subset of generated fields, description, "
+            "industry or BundledComponents"
         )
     if candidate.resolve() == output.resolve() or baseline.resolve() == output.resolve():
         raise ValueError("candidate and baseline must be separate from the output catalog")

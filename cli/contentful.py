@@ -15,7 +15,7 @@ from .industries import industry_ids
 from .marketplace import load_json
 
 DEFAULT_API_URL = "https://cdn.contentful.com"
-DEFAULT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise", "description", "industry")
+DEFAULT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "BundledComponents", "summary", "hasenterprise", "description", "industry")
 USER_AGENT = "Websoft9-manufacture/1.0"
 Progress = Callable[[str], None]
 
@@ -36,6 +36,7 @@ def _field_matcher(fields: dict[str, Any], wanted: str) -> str | None:
     aliases = {
         "usecases": ("usecases", "useCases", "use_cases"),
         "relatedApps": ("relatedApps", "related_apps"),
+        "BundledComponents": ("BundledComponents", "bundledComponents", "component", "components"),
         "hasenterprise": ("hasenterprise", "hasEnterprise", "has_enterprise"),
         "tags": ("tags", "tag"),
     }
@@ -457,6 +458,32 @@ def _is_locale_map(value: Any) -> bool:
     )
 
 
+def _filter_product_names(
+    items: list[dict[str, Any]],
+    field: str,
+    *,
+    allowed: set[str] | None = None,
+) -> None:
+    """Normalize resolved product links to unique, non-self Trademarks."""
+    for item in items:
+        values = item.get(field)
+        if not isinstance(values, list):
+            continue
+        own = item.get("trademark")
+        filtered: list[str] = []
+        for value in values:
+            if not isinstance(value, str):
+                continue
+            name = value.strip()
+            if not name or name == own:
+                continue
+            if allowed is not None and name not in allowed:
+                continue
+            if name not in filtered:
+                filtered.append(name)
+        item[field] = filtered
+
+
 def _management_fields(fields: dict[str, Any], schema: dict[str, dict[str, Any]], locale: str) -> dict[str, Any]:
     normalized: dict[str, Any] = {}
     for field, value in fields.items():
@@ -597,22 +624,17 @@ def pull_dataset(
         allow_missing=allow_missing,
         progress=progress,
     )
-    if "relatedApps" in fields and not raw:
+    if not raw:
         allowed = {
             item["trademark"].strip()
             for item in catalog_items
             if isinstance(item.get("trademark"), str) and item["trademark"].strip()
         }
-        for item in result["items"]:
-            values = item.get("relatedApps")
-            if not isinstance(values, list):
-                continue
-            own = item.get("trademark")
-            filtered: list[str] = []
-            for value in values:
-                if isinstance(value, str) and value != own and value in allowed and value not in filtered:
-                    filtered.append(value)
-            item["relatedApps"] = filtered
+        # relatedApps only keeps relationships to applications sold in the target
+        # catalog. BundledComponents is a factual list resolved to Trademarks: a
+        # bundled component may not be sold as a standalone catalog application.
+        _filter_product_names(result["items"], "relatedApps", allowed=allowed)
+        _filter_product_names(result["items"], "BundledComponents")
     # The public product catalog carries logo image URLs and screenshots that
     # Contentful's product type does not consistently expose.
     media_by_key = {

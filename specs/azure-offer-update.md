@@ -230,8 +230,12 @@ performs offer-only edits and explicitly reports `planWritesAllowed: false`.
 
 ### Version allocation and shortages
 
-- Clean explicit community versions use the existing source ordering and display
-  renderer. With no explicit version, no plan is updated or created.
+- Clean explicit community versions are processed from high to low by numeric
+  version components (`3.10 > 3.9`), not lexical or source-array order. Dotted/date
+  numeric stems are supported; equal numeric stems keep their source order, as do
+  non-numeric labels placed after numeric releases. The existing display renderer
+  is retained. With no explicit version, no plan is updated or created. This changes
+  the published-offer branch only; pure-draft authored mappings retain source order.
 - Reserve full-version title matches globally before series matches. App name/ID,
   case, separators and attached versions are recognized (`odoo19` / `Odoo 19`).
   Numeric boundaries prevent `Odoo 1` from matching `Odoo 19`. A shared series that
@@ -246,9 +250,17 @@ performs offer-only edits and explicitly reports `planWritesAllowed: false`.
   conflicting or tied dates needed for selection produce skipped actions, not ID/
   array-order/modified-time/submission-time fallbacks or unnecessary new plans.
 - Once usable candidates are exhausted, create one new Draft plan per remaining
-  release, with a deterministic `release-<version-slug>-<app/version-hash>` ID. IDs
-  must not collide with any existing plan, including excluded plans; the 100-plan
-  offer limit is respected. Conflicts/capacity require manual review.
+  release, in descending version order. Choose the first unused stable label from
+  `standard`, `release-2`, `release-3`, …; do not generate `release-1`, version-bearing
+  IDs or random IDs. Reserve IDs found in all draft/live/preview snapshots, including
+  retired/excluded plans, plus IDs allocated earlier in the current request. The
+  100-plan offer limit is respected; insufficient capacity requires manual review.
+- Labels are immutable identities, not version rankings: `standard` does not promise
+  to be the newest release. Existing IDs (including legacy/random/version-bearing
+  IDs) stay unchanged. For example, `standard = Odoo 18`, `release-2 = Odoo 19` keeps
+  those exact matches even though version processing visits 19 before 18. A new
+  Odoo 20 can use `release-3`; sorting never swaps existing version assignments just
+  to align ID numbering. Existing platform display-rank fields are not rewritten.
 - Surplus and excluded plans remain unchanged, never receive duplicate copy and are
   never deleted or actually deprecated. This selection policy does not use the
   pure-draft branch's authored slot mappings.
@@ -266,7 +278,9 @@ the plan is not publication-ready. All four resources are schema-validated as a 
 an invalid group is skipped without preventing valid offer/plan actions.
 
 Review/report/receipt `planStructure` adds `candidates` (status, creation time/source),
-`excludedPlans`, `createdPlans`, reasons for updates/skips and preserved surplus IDs.
+`versionOrder` (descending), `excludedPlans`, `createdPlans`, reasons for updates/skips
+and preserved surplus IDs. The review explicitly displays the descending target
+version sequence, independently of whether each action updates or creates a plan.
 `planSelectionHash` binds the approved action/Plan-ID/version assignments, not old
 names, ranking timestamps or other diagnostic metadata. Apply recomputes selection
 immediately before submission even if the draft resource snapshot did not change;
@@ -274,6 +288,9 @@ changed assignments require a fresh review. Old pre-policy approvals are invalid
 by the source hash (selection policy version and OS catalog are included). After a
 reviewed creation has already been saved, re-plan instead of replaying the old creation
 approval; existing-copy reruns with unchanged assignments remain supported.
+The ordering/label policy is version 2; pre-change approvals require a fresh plan.
+Allocated labels are bound to approval: if another write occupies a label before
+apply, the newly selected label cannot silently replace the reviewed one.
 
 All changes still save **draft configuration only**, including edits to Live plans.
 No submission/private-audience-sync or lifecycle resource is sent. Status resolves

@@ -15,7 +15,10 @@ preserve every other application, every unselected field, `schemaVersion`,
 `generatedAt`, `count`, `source` and item order. In pull-only mode, refresh the
 selected items and let the pull update `generatedAt` and `count`. Relationship
 candidates come from the store catalog (`product_en.json`), not from the
-staging file.
+staging file. `BundledComponents` is factual data pulled from Contentful field
+`component`; this skill does not generate or infer it. Requests to clean
+`relatedApps` must leave bundled/preinstalled components to
+`BundledComponents` rather than treating them as external relationships.
 
 Resolve the requested intent and fields before choosing a mode. Explicit
 natural-language generation requests can supply the field selection even when
@@ -40,10 +43,11 @@ generate every field.
 | Improve buyer search keywords / "改善 WordPress 的搜索关键词" | `keywords` |
 | Add concrete use cases / "补充 WordPress 的使用场景" | `usecases` |
 | Verify current positioning and update copy / "核实 n8n 的当前定位，更新产品介绍" | `summary,overview`, based on current official evidence |
-| Curate complementary applications / "整理 n8n 的配套应用" | `relatedApps`, based on real supported relationships |
+| Curate complementary applications / "整理 n8n 的配套应用" | `relatedApps`, based on real external requires/complement relationships; bundled components stay in `BundledComponents` |
 | Assign buyer industries / "为 Odoo 补充行业分类" | `industry`, using the standard industry table |
 | Verify and update commercial-edition information / "核实并更新 Odoo 的商业版本信息" | `hasenterprise`, using the edition evidence rules |
 | Fetch existing Contentful records / "拉取 Odoo 和 WordPress 的应用资料到本地" | Pull-only; no generated fields |
+| Inspect bundled components / "查看 WordPress 的 BundledComponents" | Pull-only `BundledComponents`; factual Trademarks, not generated |
 
 If the user names a specific field or narrower content type, use that narrower
 scope rather than the broader scenario. For example, "更新 summary" does not
@@ -62,7 +66,7 @@ refresh or generation write; report findings without changing the catalog.
 | Input | Required | Values |
 | --- | --- | --- |
 | `apps` | yes | Comma-separated ids such as `odoo,wordpress`, or `all`; may be resolved from explicitly named products in the request |
-| `fields` | no | Comma-separated catalog fields: `keywords`, `usecases`, `relatedApps`, `overview`, `summary`, `description`, `hasenterprise`, `industry`; may be resolved from explicit natural-language generation intent |
+| `fields` | no | Comma-separated catalog fields: `keywords`, `usecases`, `relatedApps`, `overview`, `summary`, `description`, `hasenterprise`, `industry`; may be resolved from explicit natural-language generation intent. `BundledComponents` is pulled as factual data and is not a generation target. |
 | `refresh` | no | `true` forces a fresh pull of the target applications before generation; default `false` |
 | `batch-size` | no | Applications per generation batch; default `20` |
 
@@ -108,7 +112,7 @@ loading this skill does not automatically load supporting files.
 | Task / selected fields | Required reading |
 | --- | --- |
 | Any generation | [field-rules.md](references/field-rules.md): hard constraints, editorial guidance and the selected field sections |
-| `relatedApps` | [related-apps.md](references/related-apps.md): complete stack rules and store-catalog candidates |
+| `relatedApps` | [related-apps.md](references/related-apps.md): complete stack rules, store-catalog candidates and the `BundledComponents` boundary |
 | `industry` | [industry-rules.md](references/industry-rules.md): standard buyer-industry table, evidence levels and selection rules |
 | Framework/runtime with `usecases` or `hasenterprise` | [Frameworks and language runtimes](references/related-apps.md#frameworks-and-language-runtimes) |
 | Workflow/automation app with `summary` or `overview` | [Workflow tools with AI capability](references/related-apps.md#workflow-tools-with-ai-capability), checking whether native AI applies |
@@ -176,6 +180,8 @@ absence of the raw `fields` parameter.
 **Pull-only:** execute exactly one pull, then report and stop. For `apps=all`,
 use `catalog pull --output <catalog> --allow-missing`; for specific ids use
 `catalog pull --apps <ids> --output <catalog> --merge --allow-missing`.
+To inspect only bundled components, pass `--fields BundledComponents`; the
+values are exact Trademarks resolved from Contentful field `component`.
 This explicitly refreshes complete target items, including unselected local
 fields. CLI creates an exact pre-write backup automatically; report its path
 and that whole items were replaced.

@@ -85,6 +85,7 @@ class CatalogPullTests(unittest.TestCase):
             "tags": [link("Entry", "tag-cms")],
             "useCases": ["Blog", "CMS"],
             "relatedApps": ["Odoo", "Ghost"],
+            "component": [link("Entry", "component-mysql"), link("Entry", "component-odoo")],
             "summary": "WordPress summary",
             "industry": [link("Entry", "industry-retail")],
             "notRequested": "do not export",
@@ -117,6 +118,8 @@ class CatalogPullTests(unittest.TestCase):
         self.includes = {"Entry": [
             {"sys": {"id": "tag-cms", "type": "Entry"}, "fields": {"name": "CMS"}},
             {"sys": {"id": "industry-retail", "type": "Entry"}, "fields": {"key": "retail"}},
+            {"sys": {"id": "component-mysql", "type": "Entry"}, "fields": {"trademark": "MySQL"}},
+            {"sys": {"id": "component-odoo", "type": "Entry"}, "fields": {"trademark": "Odoo"}},
         ]}
 
     def tearDown(self) -> None:
@@ -134,6 +137,7 @@ class CatalogPullTests(unittest.TestCase):
                 {"id": "tags", "type": "Array"},
                 {"id": "useCases", "type": "Array"},
                 {"id": "relatedApps", "type": "Array"},
+                {"id": "component", "type": "Array"},
                 {"id": "summary", "type": "Symbol"},
                 {"id": "hasenterprise", "type": "Boolean"},
                 {"id": "description", "type": "Text"},
@@ -175,6 +179,9 @@ class CatalogPullTests(unittest.TestCase):
         self.assertEqual(dataset["items"][1]["overview"], "Odoo overview\nSecond paragraph")
         self.assertEqual(dataset["items"][0]["relatedApps"], ["Odoo", "Ghost"])
         self.assertEqual(dataset["items"][1]["relatedApps"], ["WordPress", "Ghost"])
+        # Bundled components are facts and are not filtered to the store catalog.
+        self.assertEqual(dataset["items"][0]["BundledComponents"], ["MySQL", "Odoo"])
+        self.assertEqual(dataset["items"][1]["BundledComponents"], [])
         self.assertEqual(dataset["items"][0]["industry"], ["retail"])
         self.assertEqual(dataset["items"][1]["industry"], [])
         self.assertTrue(dataset["items"][0]["hasenterprise"])
@@ -283,7 +290,8 @@ class CatalogPullTests(unittest.TestCase):
             {"id": "overview", "type": "Text"},
             {"id": "keywords", "type": "Array"}, {"id": "tags", "type": "Array"},
             {"id": "useCases", "type": "Array"},
-            {"id": "relatedApps", "type": "Array"}, {"id": "summary", "type": "Symbol"},
+            {"id": "relatedApps", "type": "Array"}, {"id": "component", "type": "Array"},
+            {"id": "summary", "type": "Symbol"},
             {"id": "hasenterprise", "type": "Boolean"},
             {"id": "description", "type": "Text"},
             {"id": "industry", "type": "Array"},
@@ -315,7 +323,8 @@ class CatalogPullTests(unittest.TestCase):
             {"id": "overview", "type": "Text"},
             {"id": "keywords", "type": "Array"}, {"id": "tags", "type": "Array"},
             {"id": "useCases", "type": "Array"},
-            {"id": "relatedApps", "type": "Array"}, {"id": "summary", "type": "Symbol"},
+            {"id": "relatedApps", "type": "Array"}, {"id": "component", "type": "Array"},
+            {"id": "summary", "type": "Symbol"},
             {"id": "hasenterprise", "type": "Boolean"},
             {"id": "description", "type": "Text"},
             {"id": "industry", "type": "Array"},
@@ -405,6 +414,7 @@ class CatalogPullTests(unittest.TestCase):
             "keywords": {"type": "Array", "localized": True},
             "useCases": {"type": "Array", "localized": False},
             "relatedApps": {"type": "Array", "localized": False},
+            "component": {"type": "Array", "localized": False},
             "summary": {"type": "Symbol", "localized": True},
             "hasEnterprise": {"type": "Boolean", "localized": False},
             "description": {"type": "Text", "localized": True},
@@ -487,6 +497,22 @@ class CatalogPullTests(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.stderr)
         item = json.loads(result.stdout)["items"][0]
         self.assertEqual(item["relatedApps"], ["Odoo", "Ghost"])
+
+    def test_bundled_components_resolve_trademarks_and_keep_non_store_products(self) -> None:
+        self.wordpress["fields"]["component"] = [
+            link("Entry", "component-mysql"),
+            link("Entry", "component-odoo"),
+            link("Entry", "component-mysql"),
+        ]
+        with mock.patch.object(contentful, "_get_json", side_effect=self.fake_get_json):
+            result = self.invoke(
+                "--page-size", "2", "--no-progress", "--apps", "wordpress",
+                "--fields", "BundledComponents",
+            )
+        self.assertEqual(result.exit_code, 0, result.stderr)
+        item = json.loads(result.stdout)["items"][0]
+        self.assertEqual(item["BundledComponents"], ["MySQL", "Odoo"])
+        self.assertNotIn("relatedApps", item)
 
     def test_contentful_token_environment_variable_is_used(self) -> None:
         with mock.patch.object(contentful, "_get_json", side_effect=self.fake_get_json):

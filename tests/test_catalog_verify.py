@@ -173,6 +173,24 @@ class CatalogVerifyTests(unittest.TestCase):
         self.assertTrue(any("not a trademark" in message for message in messages))
         self.assertTrue(any("generic runtime" in message for message in messages))
 
+    def test_bundled_components_are_factual_trademarks_without_stack_limits(self) -> None:
+        data = dataset(
+            app(
+                "odoo",
+                "Odoo",
+                BundledComponents=["PostgreSQL", "Webmin", "PostgreSQL", "Odoo", "Docker"],
+            ),
+            app("postgresql", "PostgreSQL"),
+        )
+        result = catalog_verify.verify(data, app_ids=["odoo"], fields=["BundledComponents"])
+        messages = [issue["message"] for issue in result["issues"]]
+        self.assertTrue(any("duplicates" in message for message in messages))
+        self.assertTrue(any("itself" in message for message in messages))
+        # Not sold in the target catalog and not stack-limited: no errors for those.
+        self.assertFalse(any("not a trademark" in message for message in messages))
+        self.assertFalse(any("generic runtime" in message for message in messages))
+        self.assertFalse(any("must stay at" in message for message in messages))
+
     def test_related_apps_warn_above_eight_without_blocking(self) -> None:
         others = [app(f"app{index}", f"App{index}") for index in range(9)]
         data = dataset(app("odoo", "Odoo", relatedApps=[f"App{index}" for index in range(9)]), *others)

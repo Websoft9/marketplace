@@ -18,12 +18,26 @@ real relationships.
   (`product_en.json`). Use the exact `trademark`, never the `id`.
 - Read the candidate set from `product_en.json` at runtime, not from the local
   staging file, which may be partial. Do not rely on a hardcoded app list.
-- Include only real relationships: the image bundles, preinstalls or requires
-  the app, or the app is a complement that forms a working solution.
+- Include only external relationships: the app **requires** the other app, or
+  the other app is a **complement** that forms a working solution. Components
+  bundled or preinstalled in the image belong to `BundledComponents`, not here.
 - Exclude the target itself, alternatives/competitors, and generic runtime
   (`Docker`, `Nginx`, `Linux`, `Kubernetes`, `containerd`, `Podman`).
 - Order: required data store → category-critical capability → auxiliary.
-- Leave the array empty when no real relationship exists.
+- Leave the array empty when no real external relationship exists.
+
+#### `BundledComponents` is a factual field, not `relatedApps`
+
+`BundledComponents` maps to the Contentful field id `component`. It is an array
+of the exact Trademarks of applications that the image actually bundles or
+preinstalls. It is exported by `mk catalog pull` and written by
+`mk catalog push`; this skill does not generate it from `relatedApps`.
+
+- Do not move a name into `relatedApps` merely because the image bundles it.
+- Do not infer bundled components from a stack template or from `relatedApps`.
+  Use image/compose evidence, and keep the exact catalog Trademark.
+- A bundled component may not be sold as a standalone catalog application; that
+  is allowed for `BundledComponents` and is not a `relatedApps` relationship.
 
 #### One app per layer
 

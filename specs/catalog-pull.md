@@ -80,7 +80,7 @@ includes drafts; linked fields may remain as link objects in that mode.
 | `--content-type` | `product` | Content type id |
 | `--locale` | `en-US` | English locale |
 | `--id-field` | `key` | Contentful field containing the app id (`wordpress`) |
-| `--fields` | `trademark,overview,keywords,usecases,relatedApps,summary,hasenterprise,description,industry` | Requested field ids |
+| `--fields` | `trademark,overview,keywords,usecases,relatedApps,BundledComponents,summary,hasenterprise,description,industry` | Requested field ids |
 | `--catalog` | configured `product_en.json` URL | Target application list (URL or local file) |
 | `--offer` | `sources.offer-codes.url` in `config/sources.json` | Published offer-codes artifact URL, local JSON file, or directory used to add per-platform `offerCodes` |
 | `--skip-offer-codes` | off | Do not read the offer-codes matrix; the apply workflow resolves codes live |
@@ -98,7 +98,15 @@ includes drafts; linked fields may remain as link objects in that mode.
 `relatedApps` maps to the Contentful `relatedApps` field, a linked `product`
 array resolved to each entry's Trademark. Results are filtered to applications
 present in the target catalog, removing self-references and duplicates; use
-`--raw` to keep the unfiltered links.
+`--raw` to keep the unfiltered links. `relatedApps` describes external
+dependencies and complements, not components bundled in the image.
+`BundledComponents` maps to the Contentful field id `component` (display name
+**BundledComponents**), a linked `product` array resolved to each entry's
+Trademark. Values are factual bundled components: they are not filtered against
+the target catalog, because a bundled component may not be sold as a standalone
+application. Self-references and duplicates are removed. The aliases
+`bundledComponents` and `component` are also accepted as `--fields` input; use
+`BundledComponents` as the canonical dataset key.
 `hasenterprise` also matches `hasEnterprise` and `has_enterprise`.
 `industry` is the Contentful **Industry** field, an array of linked `delivery`
 entries. Default pulls resolve each link to the linked delivery entry's `key`,
@@ -144,6 +152,7 @@ pulled order:
       "keywords": ["open source", "website"],
       "usecases": [],
       "relatedApps": ["PostgreSQL", "pgAdmin"],
+      "BundledComponents": ["MySQL", "Redis®"],
       "summary": "...",
       "hasenterprise": false,
       "industry": ["retail", "manufacturing"],
@@ -213,7 +222,10 @@ changed. `--require-non-empty` treats empty `keywords` and `usecases` as errors;
 use it after generation, not when checking a partial catalog. When the staging
 catalog is partial, pass `--reference product_en.json` to validate `relatedApps`
 against the store catalog instead of the Trademarks in the input file.
-`catalog apply` accepts the same option. `relatedApps` is also checked for
+`catalog apply` accepts the same option. `BundledComponents` is validated as an
+array of unique Trademarks without self-references; it is not filtered or
+checked against the target catalog and is not subject to the `relatedApps`
+stack-layer or generic-runtime warnings. `relatedApps` is also checked for
 repeated layers, such as multiple relational data stores,
 database admin tools, model runtimes, vector stores or SCM tools; these are
 warnings because universal clients and data pipelines can legitimately span

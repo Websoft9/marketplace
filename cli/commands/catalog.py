@@ -261,12 +261,14 @@ def push_command(
 ) -> None:
     """Push repository/catalog changes to Contentful drafts (and optionally publish).
 
-    Only trademark, overview, keywords, usecases, relatedApps, summary,
-    hasenterprise, description and industry are written; --fields can restrict
-    the push. relatedApps Trademarks are resolved to linked product entries;
-    industry ids are resolved to linked delivery entries. Non-store and duplicate
-    related apps are dropped, and other linked fields are not pushed. Empty
-    values are skipped unless --clear is used.
+    Only trademark, overview, keywords, usecases, relatedApps, BundledComponents,
+    summary, hasenterprise, description and industry are written; --fields can
+    restrict the push. relatedApps and BundledComponents Trademarks are resolved
+    to linked product entries; industry ids are resolved to linked delivery
+    entries. Non-store and duplicate related apps are dropped, while bundled
+    components keep factual products even when they are not standalone catalog
+    applications. Other linked fields are not pushed. Empty values are skipped
+    unless --clear is used.
     Writes use the entry's current version, so concurrent Contentful edits fail
     instead of being overwritten.
     """
@@ -366,10 +368,10 @@ def verify_command(
 ) -> None:
     """Validate catalog field rules and optional change isolation.
 
-    Checks keywords, usecases, relatedApps, overview, summary and
-    hasenterprise for the selected applications. With --baseline, also checks
-    that no other item or field changed. Use --fields description to validate
-    Markdown text without overview length or punctuation restrictions.
+    Checks keywords, usecases, relatedApps, BundledComponents, overview, summary
+    and hasenterprise for the selected applications. With --baseline, also
+    checks that no other item or field changed. Use --fields description to
+    validate Markdown text without overview length or punctuation restrictions.
     """
     path = input_path or catalog_default_path()
     try:

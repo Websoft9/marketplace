@@ -6,13 +6,35 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from . import os_catalog
+from . import azure_plan_mapping, os_catalog
 from .offer import digest
 
 
-POLICY_VERSION = 1
+POLICY_VERSION = 2
 EVIDENCE_KEY = "_planSelectionTrees"
 RETIRED = {"deprecated", "deleted", "decommissioned", "notAvailable", "stopSold", "stopped"}
+
+
+def version_order_key(version):
+    """Numeric dotted/date release stems descend; equal/unknown stems stay stable."""
+    match = re.match(r"[vV]?(\d+(?:[.-]\d+)*)", version)
+    if not match:
+        return (0, ())
+    numbers = list(map(int, re.split(r"[.-]", match[1])))
+    while len(numbers) > 1 and numbers[-1] == 0:
+        numbers.pop()
+    return (1, tuple(numbers))
+
+
+def order_versions(versions):
+    return sorted(versions, key=version_order_key, reverse=True)
+
+
+def ordered_plans(generated):
+    """Rank processing slots, not existing Plan IDs; never mutate renderer output."""
+    ordered = sorted(generated, key=lambda row: version_order_key(row["version"]), reverse=True)
+    return [{**rendered, "id": azure_plan_mapping.slot_id(index)}
+            for index, rendered in enumerate(ordered)]
 
 
 def assignment_hash(report):
@@ -84,9 +106,11 @@ def version_score(candidate, rendered):
 
 
 def select(tree, item, generated):
+    generated = ordered_plans(generated)
     plans = [row for row in tree["resources"] if kind(row) == "plan"]
     report = {"policyVersion": POLICY_VERSION, "planWritesAllowed": True,
               "expectedPlanCount": len(generated), "existingPlanCount": len(plans),
+              "versionOrder": [row["version"] for row in generated],
               "updatedPlans": [], "createdPlans": [], "missingPlans": [], "surplusPlans": [],
               "unmappedPlans": [], "skippedPlans": [], "excludedPlans": [], "candidates": [],
               "structureAdjustmentRequired": False, "automaticCreation": True,
@@ -186,7 +210,11 @@ def select(tree, item, generated):
         elif unavailable:
             blocked.add(index)
     updates, additions = [], []
-    existing_ids = {row.get("identity", {}).get("externalId") for row in plans}
+    # Reserve IDs from every snapshot, including retired/excluded plans. The
+    # label is an immutable identity, not a version or a promise of primacy.
+    existing_ids = {row["identity"]["externalId"] for snapshot in all_trees for row in snapshot["resources"]
+                    if kind(row) == "plan" and isinstance(row.get("identity", {}).get("externalId"), str)}
+    existing_count = max(len(plans), len(existing_ids))
     for index, rendered in enumerate(generated):
         entry = {"slot": rendered["id"], "version": rendered["version"]}
         if index in assigned:
@@ -198,11 +226,11 @@ def select(tree, item, generated):
         elif index in blocked:
             report["skippedPlans"].append({**entry, "planId": None, "reason": "ambiguous-version-or-creation-time"})
         else:
-            slug = re.sub(r"[^a-z0-9]+", "-", rendered["version"].casefold()).strip("-")[:25]
-            external = f"release-{slug}-{digest({'app': item['id'], 'version': rendered['version']})[:8]}"
+            external = next(azure_plan_mapping.slot_id(number) for number in range(len(existing_ids) + 1)
+                            if azure_plan_mapping.slot_id(number) not in existing_ids)
             entry["planId"] = external
-            if external in existing_ids or contains_os(external) or len(plans) + len(additions) >= 100:
-                report["skippedPlans"].append({**entry, "reason": "new-plan-id-conflict-or-capacity"})
+            if existing_count + len(additions) >= 100:
+                report["skippedPlans"].append({**entry, "reason": "new-plan-capacity"})
             else:
                 report["createdPlans"].append({**entry, "imageRequired": True})
                 additions.append((rendered, external))

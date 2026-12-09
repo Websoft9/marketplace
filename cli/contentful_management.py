@@ -18,7 +18,8 @@ from .marketplace import CATALOG_URL
 from . import catalog_verify
 
 DEFAULT_API_URL = "https://api.contentful.com"
-ALLOWED_INPUT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise", "description", "industry")
+ALLOWED_INPUT_FIELDS = ("trademark", "overview", "keywords", "usecases", "relatedApps", "BundledComponents", "summary", "hasenterprise", "description", "industry")
+PRODUCT_LINK_FIELDS = ("relatedApps", "BundledComponents")
 IGNORED_INPUT_FIELDS = ("offerCodes", "logo", "screenshots")
 INDUSTRY_CONTENT_TYPE = "delivery"
 Progress = Callable[[str], None]
@@ -253,15 +254,17 @@ def _link_ids(value: Any) -> list[str]:
     return ids
 
 
-def _related_app_links(
+def _product_links(
     value: Any,
-    related_app_ids: dict[str, str] | None,
-    allowed_related_apps: set[str] | None = None,
+    product_entry_ids: dict[str, str] | None,
+    allowed_products: set[str] | None = None,
+    *,
+    field: str = "relatedApps",
 ) -> list[dict[str, Any]]:
     if value is None:
         return []
     if not isinstance(value, list) or any(not isinstance(name, str) for name in value):
-        raise ContentfulError("relatedApps must be an array of application Trademarks.")
+        raise ContentfulError(f"{field} must be an array of application Trademarks.")
     names: list[str] = []
     seen: set[str] = set()
     for name in value:
@@ -269,25 +272,25 @@ def _related_app_links(
         if not name or name in seen:
             continue
         seen.add(name)
-        if allowed_related_apps is not None and name not in allowed_related_apps:
+        if allowed_products is not None and name not in allowed_products:
             continue
         names.append(name)
-    if names and not related_app_ids:
-        raise ContentfulError("relatedApps resolution requires the Contentful product entries.")
+    if names and not product_entry_ids:
+        raise ContentfulError(f"{field} resolution requires the Contentful product entries.")
     links: list[dict[str, Any]] = []
     missing: list[str] = []
     for name in names:
-        entry_id = related_app_ids.get(name) if related_app_ids else None
+        entry_id = product_entry_ids.get(name) if product_entry_ids else None
         if not entry_id:
             missing.append(name)
             continue
         links.append({"sys": {"type": "Link", "linkType": "Entry", "id": entry_id}})
     if missing:
-        raise ContentfulError(f"relatedApps not found in Contentful: {', '.join(missing)}")
+        raise ContentfulError(f"{field} not found in Contentful: {', '.join(missing)}")
     return links
 
 
-def _related_app_id_map(
+def _product_entry_id_map(
     *, token: str, space_id: str, environment: str, content_type: str, locale: str,
     api_url: str, page_size: int, timeout: float, progress: Progress | None,
     keys: tuple[str, ...] | None = None,
@@ -426,11 +429,11 @@ def describe_changes(
     changed: list[str],
     *,
     locale: str,
-    related_app_ids: dict[str, str] | None = None,
+    product_entry_ids: dict[str, str] | None = None,
     industry_entry_ids: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Build a JSON-friendly before/after description for changed fields."""
-    reverse = {entry_id: name for name, entry_id in (related_app_ids or {}).items()}
+    reverse = {entry_id: name for name, entry_id in (product_entry_ids or {}).items()}
     industry_reverse = {
         entry_id: industry_id for industry_id, entry_id in (industry_entry_ids or {}).items()
     }
@@ -444,7 +447,7 @@ def describe_changes(
         after_present, after = _current_field(
             {"fields": merged_fields}, schema_field, locale, localized
         )
-        if name == "relatedApps":
+        if name in PRODUCT_LINK_FIELDS:
             before = _display_related(before, reverse)
             after = _display_related(after, reverse)
         elif name == "industry":
@@ -464,7 +467,7 @@ def build_changes(
     schema: dict[str, dict[str, Any]],
     locale: str = "en-US",
     clear: bool = False,
-    related_app_ids: dict[str, str] | None = None,
+    product_entry_ids: dict[str, str] | None = None,
     allowed_related_apps: set[str] | None = None,
     industry_entry_ids: dict[str, str] | None = None,
     field_names: set[str] | None = None,
@@ -491,11 +494,16 @@ def build_changes(
             raise ContentfulError(f"Contentful content type has no field matching {name!r}.")
         meta = schema[schema_field]
         value = item[name]
-        if name == "relatedApps":
+        if name in PRODUCT_LINK_FIELDS:
             items_meta = meta.get("items") or {}
             if meta.get("type") != "Array" or items_meta.get("linkType") != "Entry":
-                raise ContentfulError("Contentful relatedApps field is not a linked Entry array.")
-            value = _related_app_links(value, related_app_ids, allowed_related_apps)
+                raise ContentfulError(f"Contentful {name} field is not a linked Entry array.")
+            value = _product_links(
+                value,
+                product_entry_ids,
+                allowed_related_apps if name == "relatedApps" else None,
+                field=name,
+            )
         elif name == "industry":
             items_meta = meta.get("items") or {}
             if meta.get("type") != "Array" or items_meta.get("linkType") != "Entry":
@@ -522,7 +530,7 @@ def build_changes(
         else:
             current_container = {}
             current = raw
-        if name in {"relatedApps", "industry"}:
+        if name in {*PRODUCT_LINK_FIELDS, "industry"}:
             same = _link_ids(current) == _link_ids(value)
         else:
             same = current == value
@@ -645,11 +653,14 @@ def push(
             if key in by_key:
                 raise ContentfulError(f"duplicate Contentful application key: {key}")
             by_key[key] = entry
-    related_app_ids: dict[str, str] | None = None
+    product_entry_ids: dict[str, str] | None = None
     resolved_allowed = allowed_related_apps
     related_apps_selected = field_names is None or "relatedApps" in field_names
-    if related_apps_selected and any(by_id[app].get("relatedApps") for app in selected):
-        if resolved_allowed is None or catalog_keys is None:
+    components_selected = field_names is None or "BundledComponents" in field_names
+    needs_related = related_apps_selected and any(by_id[app].get("relatedApps") for app in selected)
+    needs_components = components_selected and any(by_id[app].get("BundledComponents") for app in selected)
+    if needs_related or needs_components:
+        if needs_related and (resolved_allowed is None or catalog_keys is None):
             catalog = load_target_catalog(catalog_source or CATALOG_URL, timeout, progress)
             if catalog_keys is None:
                 catalog_keys = tuple(item["key"].strip() for item in catalog)
@@ -659,12 +670,19 @@ def push(
                     for item in catalog
                     if isinstance(item.get("trademark"), str) and item["trademark"].strip()
                 }
-        _print(progress, "Resolving relatedApps to Contentful product entries")
-        related_app_ids = _related_app_id_map(
+        if needs_components:
+            # Bundled components are facts and may include products that are not
+            # sold as standalone applications in the target store catalog.
+            label = "BundledComponents and relatedApps" if needs_related else "BundledComponents"
+            keys = None
+        else:
+            label = "relatedApps"
+            keys = tuple(catalog_keys) if catalog_keys else None
+        _print(progress, f"Resolving {label} to Contentful product entries")
+        product_entry_ids = _product_entry_id_map(
             token=token.strip(), space_id=space_id.strip(), environment=environment.strip(),
             content_type=content_type.strip(), locale=locale, api_url=api_url,
-            page_size=page_size, timeout=timeout, progress=progress,
-            keys=tuple(catalog_keys) if catalog_keys else None)
+            page_size=page_size, timeout=timeout, progress=progress, keys=keys)
     industry_entry_ids: dict[str, str] | None = None
     industry_selected = field_names is None or "industry" in field_names
     if industry_selected and any(by_id[app].get("industry") for app in selected):
@@ -690,7 +708,7 @@ def push(
         try:
             fields, changed, skipped, unchanged = build_changes(
                 by_id[app_id], entry, schema, locale=locale, clear=clear,
-                related_app_ids=related_app_ids, allowed_related_apps=resolved_allowed,
+                product_entry_ids=product_entry_ids, allowed_related_apps=resolved_allowed,
                 industry_entry_ids=industry_entry_ids, field_names=field_names)
         except ContentfulError as error:
             summary["errors"].append(f"{app_id}: {error}")
@@ -701,7 +719,7 @@ def push(
                 "app": app_id,
                 "fields": describe_changes(
                     entry, fields, schema, changed, locale=locale,
-                    related_app_ids=related_app_ids,
+                    product_entry_ids=product_entry_ids,
                     industry_entry_ids=industry_entry_ids,
                 ),
             })

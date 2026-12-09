@@ -217,6 +217,8 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     if mode not in MODES or state not in {"draft", "published"}:
         raise ValueError("unsupported update mode or publication state")
     template = read_json(draft.TEMPLATE)
+    if state == "published":
+        values = selection.order_versions(updates.explicit_versions(values))
     generated = updates.render_plans(item, values)
     # Creation renderer enforces eight-character NEW IDs; the external ID here
     # is immutable and can be a legacy published identifier instead.
@@ -671,7 +673,10 @@ def markdown(plan):
             lines += [f"**{structure['selectionWarning']}** No plan will be created or updated.", ""]
         if "expectedPlanCount" in structure:
             lines += ["#### Plan mapping / structure", "",
-                      f"Selected versions: {structure['expectedPlanCount']}; existing plans: {structure['existingPlanCount']}.", ""]
+                       f"Selected versions: {structure['expectedPlanCount']}; existing plans: {structure['existingPlanCount']}.", ""]
+            if structure.get("versionOrder"):
+                order = " → ".join(f"`{html.escape(version)}`" for version in structure["versionOrder"])
+                lines += [f"Target versions (high → low): {order}.", ""]
             for entry in structure["updatedPlans"]:
                 lines += [f"- Update `{entry['slot']}` → `{entry['planId']}` with version `{entry['version']}`."]
                 if entry.get("reason"):

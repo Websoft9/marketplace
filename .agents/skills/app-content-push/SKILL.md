@@ -23,7 +23,7 @@ push pass.
 | Input | Required | Values |
 | --- | --- | --- |
 | `apps` | yes | Comma-separated ids such as `odoo,wordpress`, or `all` |
-| `fields` | no | Comma-separated fields to push: `trademark`, `overview`, `keywords`, `usecases`, `relatedApps`, `summary`, `hasenterprise`, `industry`; default `overview,keywords,usecases,relatedApps,summary,hasenterprise`. Pass `trademark` explicitly to change the product name; pass `industry` explicitly when that field was regenerated |
+| `fields` | no | Comma-separated fields to push: `trademark`, `overview`, `keywords`, `usecases`, `relatedApps`, `BundledComponents`, `summary`, `hasenterprise`, `industry`; default `overview,keywords,usecases,relatedApps,summary,hasenterprise`. Pass `trademark` explicitly to change the product name; pass `industry` explicitly when that field was regenerated; pass `BundledComponents` explicitly only when refreshing the factual bundle from pull or a reviewed migration |
 | `publish` | no | `ask` shows the comparison and asks for a decision; `false`/`draft` pre-authorizes drafts only; `true`/`publish` pre-authorizes update and publish. Default `ask` |
 | `preview` | no | `true` stops after the comparison; default `false` |
 
@@ -43,6 +43,9 @@ When `fields` is omitted, push
 - `industry` is not in the default scope. When it was regenerated, pass
   `fields=industry`; its values are standard ids that the CLI resolves to
   linked `delivery` entries.
+- `BundledComponents` is not in the default scope. It is factual data pulled
+  from Contentful field `component`, not generated copy; pass
+  `fields=BundledComponents` only to write a reviewed bundle refresh.
 - Even inside the default set, the command writes only fields that are present,
   non-empty and different from Contentful. Empty values are skipped, and
   unchanged values are no-ops.
@@ -182,10 +185,16 @@ blindly repeat the write.
 - `trademark` is excluded from the default scope; pass it explicitly only for a
   deliberate rename.
 - A field absent from a catalog item is skipped, so partial items are safe.
-- `relatedApps` is sent as Trademarks. `mk catalog push` drops names that are
-  not sold in this app store, removes duplicates, and fails the application on
-  an allowed but unknown or ambiguous Trademark. It never truncates a longer
+- `relatedApps` is sent as Trademarks and contains only external
+  requires/complement relationships. `mk catalog push` drops names that are not
+  sold in this app store, removes duplicates, and fails the application on an
+  allowed but unknown or ambiguous Trademark. It never truncates a longer
   human-curated list. The comparison shows `<link:...>` for unresolved links.
+- `BundledComponents` is sent as exact Trademarks and is not filtered against
+  the store catalog; it may contain products that are not sold standalone. Push
+  resolves it against all Contentful product entries, removes duplicates, and
+  fails on an unknown or ambiguous Trademark. It is factual bundle data, not a
+  place for complements or alternatives.
 - `hasenterprise` is a JSON Boolean. `false` is written as a real value;
   `--clear` is not needed.
 - `industry` is an array of standard ids from `config/industries.json`. The CLI

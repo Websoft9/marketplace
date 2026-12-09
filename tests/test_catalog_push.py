@@ -25,6 +25,7 @@ SCHEMA = {
     "keywords": {"type": "Array", "localized": True, "items": {"type": "Symbol"}},
     "useCases": {"type": "Array", "localized": False, "items": {"type": "Symbol"}},
     "relatedApps": {"type": "Array", "localized": False, "items": {"type": "Link", "linkType": "Entry"}},
+    "component": {"type": "Array", "localized": False, "items": {"type": "Link", "linkType": "Entry"}},
     "industry": {"type": "Array", "localized": False, "items": {"type": "Link", "linkType": "Entry"}},
     "summary": {"type": "Symbol", "localized": True},
     "hasenterprise": {"type": "Boolean", "localized": False},
@@ -60,6 +61,7 @@ INDUSTRY_ENTRY_IDS = {"retail": "industry-retail", "manufacturing": "industry-ma
 RELATED_PRODUCTS = [
     {"sys": {"id": "pg-entry"}, "fields": {"trademark": {"en-US": "PostgreSQL"}}},
     {"sys": {"id": "pgadmin-entry"}, "fields": {"trademark": {"en-US": "pgAdmin"}}},
+    {"sys": {"id": "webmin-entry"}, "fields": {"trademark": {"en-US": "Webmin"}}},
 ]
 
 
@@ -95,7 +97,7 @@ class BuildChangesTests(unittest.TestCase):
 
     def test_merges_only_target_locale_and_preserves_other_fields(self) -> None:
         fields, changed, skipped, unchanged = cma.build_changes(
-            ITEM, ENTRY, SCHEMA, related_app_ids=RELATED_APP_IDS,
+            ITEM, ENTRY, SCHEMA, product_entry_ids=RELATED_APP_IDS,
             allowed_related_apps=set(RELATED_APP_IDS))
         self.assertEqual(changed, ["trademark", "overview", "keywords", "usecases", "relatedApps", "summary", "hasenterprise"])
         self.assertEqual(skipped, [])
@@ -145,10 +147,10 @@ class BuildChangesTests(unittest.TestCase):
             cma.build_changes({"id": "wordpress", "hasenterprise": "yes"}, ENTRY, SCHEMA)
         with self.assertRaisesRegex(contentful.ContentfulError, "array of application Trademarks"):
             cma.build_changes({"id": "wordpress", "relatedApps": "PostgreSQL"}, ENTRY, SCHEMA,
-                              related_app_ids=RELATED_APP_IDS, allowed_related_apps=set(RELATED_APP_IDS))
+                              product_entry_ids=RELATED_APP_IDS, allowed_related_apps=set(RELATED_APP_IDS))
         with self.assertRaisesRegex(contentful.ContentfulError, "not found in Contentful"):
             cma.build_changes({"id": "wordpress", "relatedApps": ["Missing"]}, ENTRY, SCHEMA,
-                              related_app_ids=RELATED_APP_IDS, allowed_related_apps={"Missing"})
+                              product_entry_ids=RELATED_APP_IDS, allowed_related_apps={"Missing"})
 
     def test_field_filter_limits_the_update(self) -> None:
         fields, changed, skipped, unchanged = cma.build_changes(
@@ -200,7 +202,7 @@ class BuildChangesTests(unittest.TestCase):
     def test_related_apps_drop_non_store_and_duplicates(self) -> None:
         item = {"id": "wordpress", "relatedApps": ["PostgreSQL", "NotInStore", "PostgreSQL"]}
         fields, changed, _, _ = cma.build_changes(
-            item, ENTRY, SCHEMA, related_app_ids=RELATED_APP_IDS,
+            item, ENTRY, SCHEMA, product_entry_ids=RELATED_APP_IDS,
             allowed_related_apps={"PostgreSQL"})
         self.assertEqual(fields["relatedApps"], {"en-US": [
             {"sys": {"type": "Link", "linkType": "Entry", "id": "pg-entry"}},
@@ -360,6 +362,21 @@ class PushTests(unittest.TestCase):
             {"sys": {"type": "Link", "linkType": "Entry", "id": "pg-entry"}},
             {"sys": {"type": "Link", "linkType": "Entry", "id": "pgadmin-entry"}},
         ]})
+
+    def test_bundled_components_resolve_trademarks_outside_the_store_catalog(self) -> None:
+        self.path.write_text(json.dumps({"items": [{
+            "id": "wordpress",
+            "BundledComponents": ["PostgreSQL", "Webmin", "PostgreSQL"],
+        }]}), encoding="utf-8")
+        summary = self.run_push()
+        self.assertEqual(summary["errors"], [])
+        self.assertEqual(summary["updated"], 1)
+        self.assertEqual(self.update.call_args.kwargs["fields"]["component"], {"en-US": [
+            {"sys": {"type": "Link", "linkType": "Entry", "id": "pg-entry"}},
+            {"sys": {"type": "Link", "linkType": "Entry", "id": "webmin-entry"}},
+        ]})
+        change = {f["field"]: f for f in summary["changes"][0]["fields"]}["BundledComponents"]
+        self.assertEqual(change["after"]["value"], ["PostgreSQL", "Webmin"])
 
     def test_industry_resolves_to_linked_delivery_entries(self) -> None:
         self.path.write_text(json.dumps(

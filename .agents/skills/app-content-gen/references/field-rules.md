@@ -25,7 +25,7 @@ authoritative; this table is a summary.
 | `overview` | string, 1–350 characters, no surrounding whitespace, ends with `.` |
 | `summary` | string, at most 10 words, no surrounding whitespace, no trailing punctuation, must not contain `open source` or `open-source` |
 | `description` | non-blank Markdown string, at most 150 whitespace-separated source tokens in total, including any lists; source whitespace is preserved |
-| `relatedApps` | array, at most 8 items; exact catalog Trademarks, no self-reference, no generic runtime, no duplicates |
+| `relatedApps` | array, at most 8 items; exact catalog Trademarks, external requires/complement relationships only, no bundled/preinstalled components, no self-reference, no generic runtime, no duplicates |
 | `industry` | array, 1–10 unique ids from `config/industries.json`; primary first, no titles, free-form labels or duplicates. Horizontal infrastructure uses exactly one id; vertical solutions use 1–4 |
 | `hasenterprise` | JSON Boolean |
 | generated `keywords`, `usecases`, `overview`, `summary` | ASCII punctuation, except inside the item's trademark |
@@ -77,6 +77,21 @@ limits (count, exact Trademarks, generic runtime, self-reference) are in the
 table above. When the staging catalog is partial, pass `--reference` to
 `catalog verify` and `catalog apply` so the Trademark check uses the full store
 catalog.
+
+`relatedApps` contains only external requires/complement relationships. Do not
+include an application because the image bundles or preinstalls it; that fact
+belongs to `BundledComponents`.
+
+### `BundledComponents`
+
+`BundledComponents` is pulled from the Contentful field id `component` and is
+not a generated-content field. It is an array of exact application Trademarks
+for components actually bundled or preinstalled in the image. Do not generate,
+infer or reclassify it from `relatedApps`; use image/compose evidence and keep
+the exact Trademark. It may contain products that are not sold as standalone
+catalog applications, may be empty, and is not subject to the `relatedApps`
+stack-layer or eight-item limits. Do not invent a bundled component to fill the
+array.
 
 ### `industry`
 

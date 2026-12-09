@@ -141,25 +141,126 @@ class AzurePlanSelectionTests(unittest.TestCase):
         tree = tree_with_plans({"id": "series", "name": "Activepieces 19"},
                                {"id": "precise", "name": "Activepieces 19.1"})
         assignments, _, _ = self.select(tree, ("19.0", "19.1"))
-        self.assertEqual([row[1]["identity"]["externalId"] for row in assignments], ["series", "precise"])
+        self.assertEqual([row[1]["identity"]["externalId"] for row in assignments], ["precise", "series"])
         tree = tree_with_plans({"id": "series", "name": "Activepieces 19"})
         assignments, additions, report = self.select(tree, ("19.0", "19.1"))
         self.assertFalse(assignments or additions)
         self.assertEqual(len(report["skippedPlans"]), 2)
 
-    def test_shortage_creates_stable_os_free_plan_and_never_uses_an_existing_id(self):
+    def test_shortage_creates_stable_os_free_label_and_skips_occupied_labels(self):
         tree = tree_with_plans({"id": "nineteen", "name": "Activepieces 19"})
         assignments, additions, report = self.select(tree, ("19.0", "18.0"))
         self.assertEqual(len(assignments), 1)
         self.assertEqual(len(additions), 1)
         external = additions[0][1]
+        self.assertEqual(external, "standard")
         self.assertEqual(external, self.select(tree, ("19.0", "18.0"))[1][0][1])
         self.assertFalse(selection.contains_os(external))
         self.assertTrue(report["createdPlans"][0]["imageRequired"])
         conflict = tree_with_plans({"id": external, "name": "LTS preserve"})
         _, additions, report = self.select(conflict, ("18.0",))
+        self.assertEqual(additions[0][1], "release-2")
+        self.assertFalse(report["skippedPlans"])
+
+    def test_numeric_version_order_descends_not_lexically(self):
+        self.assertEqual(selection.order_versions(["3.9", "19.0", "3.10", "18", "3.10.2", "3.10.12"]),
+                         ["19.0", "18", "3.10.12", "3.10.2", "3.10", "3.9"])
+        self.assertEqual(selection.order_versions(["v3.9", "v3.10", "2026-01-02", "2026-12-01"]),
+                         ["2026-12-01", "2026-01-02", "v3.10", "v3.9"])
+
+    def test_equal_or_unknown_version_stems_remain_stable(self):
+        versions = ["custom", "3.0-jdk17", "3", "named", "3.0.0-jdk21"]
+        original = list(versions)
+        self.assertEqual(selection.order_versions(versions),
+                         ["3.0-jdk17", "3", "3.0.0-jdk21", "custom", "named"])
+        self.assertEqual(versions, original)
+
+    def test_sorted_processing_never_swaps_existing_version_assignments_or_ids(self):
+        tree = tree_with_plans({"id": "standard", "name": "Activepieces 18"},
+                               {"id": "release-2", "name": "Activepieces 19"})
+        generated = service.updates.render_plans(ITEM, ["18.0", "19.0"])
+        original = copy.deepcopy(generated)
+        assignments, additions, report = selection.select(tree, ITEM, generated)
+        self.assertEqual([(rendered["version"], plan["identity"]["externalId"]) for rendered, plan in assignments],
+                         [("19.0", "release-2"), ("18.0", "standard")])
+        self.assertEqual([(row["slot"], row["planId"]) for row in report["updatedPlans"]],
+                         [("standard", "release-2"), ("release-2", "standard")])
         self.assertFalse(additions)
-        self.assertEqual(report["skippedPlans"][0]["reason"], "new-plan-id-conflict-or-capacity")
+        self.assertEqual(generated, original)
+
+    def test_empty_offer_allocates_labels_in_descending_version_order(self):
+        assignments, additions, report = self.select(tree_with_plans(), ("3.9", "3.10", "19.0"))
+        self.assertFalse(assignments)
+        self.assertEqual([(rendered["version"], external) for rendered, external in additions],
+                         [("19.0", "standard"), ("3.10", "release-2"), ("3.9", "release-3")])
+        self.assertEqual([row["planId"] for row in report["createdPlans"]], ["standard", "release-2", "release-3"])
+        self.assertEqual(report, self.select(tree_with_plans(), ("19.0", "3.9", "3.10"))[2])
+
+    def test_new_ids_reserve_retired_excluded_and_snapshot_only_labels(self):
+        tree = tree_with_plans({"id": "standard", "name": "LTS protected"},
+                               {"id": "release-2", "lifecycle": "deprecated"},
+                               {"id": "release-3", "audience": "private"},
+                               {"id": "release-1", "name": "LTS legacy label"},
+                               {"id": "release-4", "name": "LTS live-only"})
+        fourth = service.setup.resource(tree, "plan", identity={"externalId": "release-4"})["id"]
+        tree["resources"] = [row for row in tree["resources"] if row.get("id") != fourth and row.get("plan") != fourth]
+        _, additions, report = self.select(tree, ("19.0", "18.0"))
+        self.assertEqual([external for _, external in additions], ["release-5", "release-6"])
+        self.assertFalse(report["skippedPlans"])
+
+    def test_new_id_fills_unused_label_without_renaming_legacy_ids(self):
+        tree = tree_with_plans({"id": "standard", "name": "Activepieces 19"},
+                               {"id": "release-3", "name": "LTS protected"},
+                               {"id": "random-legacy-id", "name": "Activepieces 18"})
+        assignments, additions, _ = self.select(tree, ("18.0", "20.0", "19.0"))
+        self.assertEqual([row[1]["identity"]["externalId"] for row in assignments], ["standard", "random-legacy-id"])
+        self.assertEqual([(row[0]["version"], row[1]) for row in additions], [("20.0", "release-2")])
+
+    def test_same_id_is_reused_on_future_version_refresh(self):
+        tree = tree_with_plans({"id": "standard", "name": "Activepieces 18", "status": "draft"})
+        assignments, additions, _ = self.select(tree, ("19.0",))
+        self.assertEqual(assignments[0][1]["identity"]["externalId"], "standard")
+        self.assertFalse(additions)
+
+    def test_published_builder_sorts_suggestions_and_allocation_consistently(self):
+        report = {}
+        payload, rendered = service.build(tree_with_plans(), "published", "test1234", ITEM, ["3.9", "19.0", "3.10"],
+                                          "Asset", CONTACTS, AUDIENCE, None, LEAD_CONNECTION, plan_report=report)
+        self.assertEqual([row["version"] for row in rendered], ["19.0", "3.10", "3.9"])
+        self.assertEqual([row["version"] for row in report["createdPlans"]], [row["version"] for row in rendered])
+        plans = [row for row in payload["resources"] if service.updates.kind(row) == "plan"]
+        self.assertEqual([row["identity"]["externalId"] for row in plans], ["standard", "release-2", "release-3"])
+        self.assertEqual([row["alias"] for row in plans], [row["name"] for row in rendered])
+        summary = service.markdown({"updateType": "Asset", "planHash": "a" * 64, "targets": [
+            {"offerId": "test1234", "publicationState": "published", "planStructure": report,
+             "changes": [], "recommendedPlans": []}]})
+        self.assertIn("Target versions (high → low): `19.0` → `3.10` → `3.9`", summary)
+
+    def test_existing_matches_are_reserved_before_new_highest_version_gets_a_label(self):
+        tree = tree_with_plans({"id": "standard", "name": "Activepieces 18"},
+                               {"id": "release-2", "name": "Activepieces 19"})
+        assignments, additions, report = self.select(tree, ("18.0", "20.0", "19.0"))
+        self.assertEqual([(row[0]["version"], row[1]["identity"]["externalId"]) for row in assignments],
+                         [("19.0", "release-2"), ("18.0", "standard")])
+        self.assertEqual([(row[0]["version"], row[1]) for row in additions], [("20.0", "release-3")])
+        self.assertEqual(report["versionOrder"], ["20.0", "19.0", "18.0"])
+
+    def test_concurrent_label_occupation_changes_assignment_and_requires_review(self):
+        _, _, reviewed = self.select(tree_with_plans(), ("19.0",))
+        _, _, current = self.select(tree_with_plans({"id": "standard", "name": "LTS do not touch"}), ("19.0",))
+        self.assertEqual(reviewed["createdPlans"][0]["planId"], "standard")
+        self.assertEqual(current["createdPlans"][0]["planId"], "release-2")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            service.validate_overwrite({"planSelectionHash": selection.assignment_hash(reviewed)},
+                                       {"planSelectionHash": selection.assignment_hash(current)})
+
+    def test_policy_change_invalidates_old_source_and_assignment_approval(self):
+        _, _, report = self.select(tree_with_plans(), ("19.0",))
+        current_source = service.source_hash(ITEM, ["19.0"], "Asset", IDENTITIES)
+        current_assignment = selection.assignment_hash(report)
+        with mock.patch.object(selection, "POLICY_VERSION", 1):
+            self.assertNotEqual(current_source, service.source_hash(ITEM, ["19.0"], "Asset", IDENTITIES))
+            self.assertNotEqual(current_assignment, selection.assignment_hash(report))
 
     def test_no_explicit_versions_does_not_create_or_update(self):
         assignments, additions, report = self.select(tree_with_plans({"id": "only"}), ("latest",))

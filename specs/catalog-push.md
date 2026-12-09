@@ -82,9 +82,10 @@ remain on stderr. It includes the existing counts and an `errors` array, plus a
 `before` is the entry's current value for the selected locale; `after` is the
 value that would be written. `present: false` means the field or locale was
 absent, which is distinct from a present `null`, `""` or `[]`. Text and Boolean
-values are returned as-is, arrays as JSON arrays, and `relatedApps` as application
-Trademarks; a link that cannot be mapped back to a sold application is shown as
-`<link:ENTRY_ID>`. `changes` is populated for both dry runs and writes.
+values are returned as-is, arrays as JSON arrays, and `relatedApps` /
+`BundledComponents` as application Trademarks; a link that cannot be mapped back
+to an application is shown as `<link:ENTRY_ID>`. `changes` is populated for both
+dry runs and writes.
 
 ## Field mapping and merge
 
@@ -96,6 +97,7 @@ Trademarks; a link that cannot be mapped back to a sold application is shown as
 | `keywords` | `keywords` | `--locale` |
 | `usecases` | `useCases` | Non-localized |
 | `relatedApps` | `relatedApps` | Non-localized |
+| `BundledComponents` | `component` | Non-localized; linked `product` entries |
 | `summary` | `summary` | `--locale` |
 | `hasenterprise` | `hasEnterprise` | Non-localized |
 | `description` | `description` (Description) | `--locale` |
@@ -129,6 +131,15 @@ or ambiguous Trademark fails that application instead of writing a wrong link.
 Only the store products' `sys.id` and `fields.trademark` are fetched, once per
 push.
 
+`BundledComponents` input is also an array of application Trademarks. It is
+factual bundle data, not a store relationship: values are not filtered against
+the target store catalog, and duplicates are removed. Trademarks are resolved
+against all Contentful `product` entries, so a bundled component that is not
+sold as a standalone catalog application can still be written. An unknown or
+ambiguous Trademark fails that application. When `BundledComponents` and
+`relatedApps` are pushed together, the product entry map is fetched once.
+`BundledComponents` is not included in the generated-content defaults.
+
 ## Empty values and clearing
 
 Empty strings, empty arrays and `null` are skipped by default. This prevents a
@@ -161,7 +172,8 @@ write `""` for text fields, `[]` for array fields or `false` for Boolean fields.
 
 - English locale only per invocation (`--locale`).
 - Existing `product` entries only; no create/delete.
-- `tags` and other linked fields except `relatedApps` are not pushed.
+- `tags` and other linked fields except `relatedApps` and `BundledComponents`
+  are not pushed.
 - Factual accuracy is not validated; the input dataset must be reviewed.
 - Dry-run review and draft/publish authorization remain skill responsibilities.
   A separate earlier dry run is not a server-side transaction or authorization

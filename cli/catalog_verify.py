@@ -22,6 +22,7 @@ FIELDS = (
     "keywords",
     "usecases",
     "relatedApps",
+    "BundledComponents",
     "summary",
     "hasenterprise",
     "description",
@@ -165,7 +166,7 @@ def verify(
             if profile == "push" and (name not in item or item[name] is None or item[name] == "" or item[name] == []):
                 checked[app_id][name] = "skipped-empty"
                 continue
-            if profile == "push" and name == "relatedApps":
+            if profile == "push" and name in {"relatedApps", "BundledComponents"}:
                 value = item[name]
                 if not isinstance(value, list) or any(not isinstance(v, str) for v in value):
                     _issue(issues, "error", app_id, name, "must be an array of application Trademarks")
@@ -271,7 +272,20 @@ def _check_field(
     elif name == "usecases":
         _check_usecases(app_id, value, issues, require_non_empty)
     elif name == "relatedApps":
-        _check_related_apps(app_id, item, value, trademarks, issues, generated=generated)
+        _check_product_links(
+            app_id, item, value, trademarks, issues,
+            field=name, generated=generated, max_items=MAX_RELATED_APPS,
+            check_layers=True,
+        )
+    elif name == "BundledComponents":
+        # A bundle is a factual list, not a stack selection: it may be empty,
+        # may contain several components from the same layer, and may include
+        # products that are not sold as standalone catalog applications.
+        _check_product_links(
+            app_id, item, value, trademarks, issues,
+            field=name, generated=generated, check_membership=False,
+            check_generic=False,
+        )
     elif name == "overview":
         _check_overview(app_id, value, item.get("summary"), issues)
     elif name == "summary":
@@ -455,55 +469,61 @@ def _check_usecases(
             _issue(issues, "warning", app_id, "usecases", f"[{index}] is not capitalized")
 
 
-def _check_related_apps(
+def _check_product_links(
     app_id: str,
     item: dict[str, Any],
     value: Any,
     trademarks: set[str],
     issues: list[dict[str, str]],
     *,
+    field: str,
     generated: bool = False,
+    max_items: int | None = None,
+    check_membership: bool = True,
+    check_generic: bool = True,
+    check_layers: bool = False,
 ) -> None:
     if not isinstance(value, list):
-        _issue(issues, "error", app_id, "relatedApps", "must be an array")
+        _issue(issues, "error", app_id, field, "must be an array")
         return
-    if len(value) > MAX_RELATED_APPS:
+    if max_items is not None and len(value) > max_items:
         _issue(
             issues,
             "error" if generated else "warning",
             app_id,
-            "relatedApps",
+            field,
             f"has {len(value)} items; AI-generated lists must stay at "
-            f"{MAX_RELATED_APPS}, existing human lists are allowed",
+            f"{max_items}, existing human lists are allowed",
         )
     own = item.get("trademark")
     own = own.strip() if isinstance(own, str) else None
     seen: set[str] = set()
     for index, related in enumerate(value):
         if not isinstance(related, str):
-            _issue(issues, "error", app_id, "relatedApps", f"[{index}] must be a string")
+            _issue(issues, "error", app_id, field, f"[{index}] must be a string")
             continue
         if related != related.strip():
-            _issue(issues, "error", app_id, "relatedApps", f"[{index}] has surrounding whitespace")
+            _issue(issues, "error", app_id, field, f"[{index}] has surrounding whitespace")
         if not related.strip():
-            _issue(issues, "error", app_id, "relatedApps", f"[{index}] is empty")
+            _issue(issues, "error", app_id, field, f"[{index}] is empty")
             continue
         if related in seen:
-            _issue(issues, "error", app_id, "relatedApps", f"[{index}] duplicates {related!r}")
+            _issue(issues, "error", app_id, field, f"[{index}] duplicates {related!r}")
         seen.add(related)
         if related == own:
-            _issue(issues, "error", app_id, "relatedApps", "must not reference itself")
-        elif related not in trademarks:
+            _issue(issues, "error", app_id, field, "must not reference itself")
+        elif check_membership and related not in trademarks:
             _issue(
                 issues,
                 "error",
                 app_id,
-                "relatedApps",
+                field,
                 f"[{index}] {related!r} is not a trademark in this catalog",
             )
-        if related.lower() in GENERIC_RUNTIME:
-            _issue(issues, "error" if generated else "warning", app_id, "relatedApps", f"[{index}] is generic runtime")
-    _check_layer_conflicts(app_id, value, issues)
+        if check_generic and related.lower() in GENERIC_RUNTIME:
+            _issue(issues, "error" if generated else "warning", app_id, field, f"[{index}] is generic runtime")
+    if check_layers:
+        _check_layer_conflicts(app_id, value, issues)
 
 
 def _check_layer_conflicts(
