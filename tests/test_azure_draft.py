@@ -65,7 +65,8 @@ class AzureDraftTests(unittest.TestCase):
         listing = service.build(ITEM, "test1234", websoft9_version="2.2.8")["resources"][1]
         self.assertIn("<p><b>Built for ownership</b></p>", listing["description"])
         self.assertNotIn("<h3>", listing["description"])
-        self.assertIn("Websoft9 Console for lifecycle operations", listing["description"])
+        self.assertIn("Optional Websoft9 Console: lifecycle operations plus extra apps from its app store.",
+                      listing["description"])
         self.assertNotIn("2.2.8", listing["description"])
         service.validate_listing(listing)
 
@@ -196,6 +197,17 @@ class AzureDraftTests(unittest.TestCase):
         self.assertNotIn("Bundled components:", empty)
         with self.assertRaisesRegex(ValueError, "BundledComponents"):
             service.build({**ITEM, "BundledComponents": "PostgreSQL"}, "test1234")
+
+    def test_console_bullet_keeps_the_app_store_and_one_verified_example(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "special.json"
+            path.write_text(json.dumps({"schemaVersion": 1, "apps": {
+                "activepieces": {"consoleExample": "Open WebUI"}}}))
+            listing = service.build(ITEM, "test1234", special_cases_path=path)["resources"][1]
+        bullet = ("Optional Websoft9 Console: lifecycle operations plus extra apps "
+                  "from its app store, such as Open WebUI.")
+        self.assertIn(f"<li>{bullet}</li>", listing["description"])
+        self.assertLessEqual(len(bullet), 110)
 
     def test_listing_field_contract(self):
         for field, maximum in (("title", 200), ("searchResultSummary", 150),

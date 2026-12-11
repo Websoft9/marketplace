@@ -48,6 +48,9 @@
     },
     "wordpress": {
       "multiOffers": ["", "Multisite"]
+    },
+    "chroma": {
+      "consoleExample": "Open WebUI"
     }
   }
 }

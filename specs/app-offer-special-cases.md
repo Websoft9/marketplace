@@ -33,7 +33,8 @@ application id:
     "redis": { "multiVersion": true, "editionLabel": "Open Source" },
     "graylog": { "editionLabel": "Open" },
     "haproxy": { "multiOffers": ["Ubuntu", "Debian"] },
-    "wordpress": { "multiOffers": ["", "Multisite"] }
+    "wordpress": { "multiOffers": ["", "Multisite"] },
+    "chroma": { "consoleExample": "Open WebUI" }
   }
 }
 ```
@@ -45,6 +46,7 @@ Supported slots (all optional):
 | `editionLabel` | string | Name of the edition this offer provides. Empty string means no label at all | `Community Edition` when `hasenterprise` is true, otherwise empty |
 | `pricingLead` | string | First sentence of the "What you pay for" section | `<trademark> <editionLabel>` when a label exists, otherwise `No separate license fee is charged for the application.` |
 | `titleTrademark` | string | Brand name used in `ProductTitle` when the AWS title cannot use `catalog.trademark`; other fields keep the catalog value | `catalog.trademark` |
+| `consoleExample` | string | One application the Console app store verifiably offers for this image, appended to the included-apps bullet as `, such as <name>` | no example; the bullet still states the app-store capability |
 | `multiVersion` | boolean | Advertise version selection when the versions source has two or more values | `false` |
 | `multiOffers` | string[] | Offer variants published for this application. Each entry is an OS family (`Ubuntu`, `Debian`), a non-OS label (`Multisite`), a combination (`Ubuntu; Multisite`), or the empty string for the base offer with no extra label. Use `[""]` for a base-only application and `["", "Multisite"]` when both a base and a labeled offer exist. | no declared variant set; the resolver may still discover variants from the listing |
 
@@ -80,6 +82,13 @@ It also exposes a `branding` namespace with `titleTrademark`, which defaults to
 `catalog.trademark`. Only `ProductTitle` uses it; the long description, pricing
 copy and trademark statement keep the catalog trademark. Offer-code title
 variants insert their labels after `titleTrademark`, not after the catalog value.
+
+A `console` namespace exposes `example` and `exampleSuffix` (`, such as <name>`
+or an empty string) for the one verified app-store example. The Azure included
+apps bullet always states the app-store capability, so applications without an
+example still describe the same feature; the example may only name an
+application the Console app store actually offers for that image, and the
+rendered bullet stays at or under 110 characters.
 
 The Azure draft adapter uses the same edition/branding helpers and shared
 `version_values()` display logic. Its title uses special branding, while the

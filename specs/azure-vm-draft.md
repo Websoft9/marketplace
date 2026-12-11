@@ -61,6 +61,13 @@ the renderer drops self-references plus those runtime names from
 the guide pointer in the long description and no component clause in the plan
 description.
 
+The Websoft9 Console bullet always states the app-store capability, so every
+application describes it in the same way, including applications with no
+related apps. `app-special-cases.json` may add one verified `consoleExample`
+for an application, rendered as `, such as <name>`; the example must be an
+application the Console app store actually offers for that image, and the
+rendered bullet stays at or under 110 characters.
+
 `create --versions <URL-or-file>` defaults to the shared version source. The
 `websoft9` entry supplies the Console release, preserving its complete patch
 version. `--websoft9-version 2.2.8` explicitly overrides that release when it

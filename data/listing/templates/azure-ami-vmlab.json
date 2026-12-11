@@ -8,7 +8,7 @@
   "platform": "azure",
   "marketplaceOfferFamily": "Azure Virtual Machine",
   "purpose": "Authoring copy and configuration consumed by mk offer azure-draft and azure-update. Not an API payload and not consumed by the AWS mk offer build/plan/apply commands.",
-  "namespaces": ["catalog", "branding", "versions", "vendor", "editions", "os", "planConfiguration"],
+  "namespaces": ["catalog", "branding", "versions", "vendor", "editions", "console", "os", "planConfiguration"],
   "os": {"version": "26.04", "suffix": "LTS"},
   "planConfiguration": {
     "excludedMarkets": ["cn"],
@@ -88,7 +88,7 @@
           "{catalog.trademark}{editions.labelSpaced}{versions.included}, from the upstream release.",
           "{catalog.BundledComponents ? 'Bundled components: ' : 'See the application guide for bundled component details.'}{catalog.BundledComponents | join: ', '}",
           "Nginx, Docker Engine and Docker Compose.",
-          "Websoft9 Console for lifecycle operations — optional."
+          "Optional Websoft9 Console: lifecycle operations plus extra apps from its app store{console.exampleSuffix}."
         ]
       },
       {
@@ -156,6 +156,7 @@
     "Copy follows the finalized list-sample.md. Production readiness, monthly rebuilds, five-business-day security fixes, HTTPS setup, backups, rollback, database isolation, SSH configuration and free 24/7 support require per-image and service verification before publication; draft copy is not verification.",
     "The configured OS release, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Plan and long-description component lists render catalog.BundledComponents, the factual Contentful component data; relatedApps never renders as bundled content. Nginx and Docker Compose stay in the template, and the renderer drops self-references and those runtime names from BundledComponents. Verify bundled components, database support, initialization behavior, volume names and Console independence for each image; not all software uses a database or a volume named {catalog.id}_data.",
     "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. Selected explicit non-commercial versions, excluding latest, occupy stable source-order slots standard, release-2, release-3. Version tags are never rejected for shape: leading v and non-meaningful suffixes are removed, and colliding labels keep the original tag or full version so plan names stay distinct. Each plan description carries its own version, because Partner Center expects plan copy to show what differs between plans; rendering fails when two plans would share identical summary or description text. complete creates exactly one overview per selected version only when no plans exist; updates retain existing IDs through exact mapping. Copy-only update leaves technical configuration unchanged; SSH text does not establish port 22 access.",
+    "Console app-store copy states the capability for every application and names at most one verified example through app-special-cases.json consoleExample. The base sentence stays app-store based so applications without a verified example still describe the same capability. An example may name only an application the Console app store actually offers for that image, and the rendered bullet stays at or under 110 characters.",
     "Application versions and the Websoft9 release come from the configured version source, never from a hardcoded Odoo example. Version availability and multiVersion curation are not proof of inclusion in a VM image.",
     "Edition labels, title branding and multi-version curation reuse app-special-cases.json. Alias and body copy keep the catalog trademark; only the public title uses branding.titleTrademark.",
     "Initial draft creation includes copy only. The separate complete command can add standard legal terms, explicitly authorized reference contacts and preview audience, logos and plan overview. draftSetup.categories fills only a draft with no existing marketplace category selection; an existing selection is preserved and a malformed one stops the run. Images, versions and prices remain separate.",

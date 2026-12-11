@@ -389,6 +389,15 @@ class OfferTests(unittest.TestCase):
                 self.item, "20.0", self.vendor_path, special_cases_path=path
             )
 
+    def test_special_case_console_example_is_one_non_empty_name(self):
+        path = self.special_cases_file({"chroma": {"consoleExample": "Open WebUI"}})
+        self.assertEqual(offer.load_special_cases(path)["chroma"]["consoleExample"], "Open WebUI")
+        for value, message in (("", "must not be empty"), (["Open WebUI"], "must be a string"),
+                               (" Open WebUI", "surrounding whitespace")):
+            path = self.special_cases_file({"chroma": {"consoleExample": value}})
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, message):
+                offer.load_special_cases(path)
+
     def test_special_case_multi_offers_are_accepted(self):
         path = self.special_cases_file(
             {"wordpress": {"multiOffers": ["", "Multisite"]}}

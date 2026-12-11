@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import azure_market as azure
 from . import os_catalog
-from .offer import (DATA, SPECIAL_CASES, branding_values, edition_values,
+from .offer import (DATA, SPECIAL_CASES, branding_values, console_values, edition_values,
                     format_template, is_community_version, load_special_cases, read_json,
                     select_vendor, version_values)
 
@@ -141,7 +141,8 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
     _, vendor = select_vendor(read_json(vendor_path), "vmlab")
     if (template.get("schemaVersion") != 1 or template.get("templateId") != "azure-ami-copy-v1"
             or template.get("platform") != "azure"
-            or template.get("namespaces") != ["catalog", "branding", "versions", "vendor", "editions", "os", "planConfiguration"]
+            or template.get("namespaces") != ["catalog", "branding", "versions", "vendor", "editions",
+                                              "console", "os", "planConfiguration"]
             or template.get("vendorId") != "vmlab"):
         raise ValueError("unsupported Azure copy template")
     catalog = dict(item)
@@ -192,6 +193,7 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
     versions["websoft9Spaced"] = f" {platform_version}" if platform_version else ""
     roots = {"catalog": catalog, "vendor": vendor, "versions": versions,
              "branding": branding_values(catalog, special_cases), "editions": edition_values(catalog, special_cases),
+             "console": console_values(catalog, special_cases),
               "os": os_values(template), "planConfiguration": template["planConfiguration"]}
     return template, roots
 
@@ -271,7 +273,7 @@ def validate_plan_listing(listing):
             raise ValueError(f"plan.{field} must be non-empty text")
         if spec["max"] and len(value) > spec["max"]:
             raise ValueError(f"plan.{field} exceeds {spec['max']} characters")
-        if re.search(r"\{(?:catalog|branding|versions|editions|vendor|os|planConfiguration)\.", value):
+        if re.search(r"\{(?:catalog|branding|versions|editions|console|vendor|os|planConfiguration)\.", value):
             raise ValueError(f"plan.{field} contains unrendered placeholders")
 
 

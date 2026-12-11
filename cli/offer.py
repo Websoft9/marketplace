@@ -45,6 +45,7 @@ SPECIAL_CASE_SLOTS = {
     "editionLabel": "text",
     "pricingLead": "text",
     "titleTrademark": "text",
+    "consoleExample": "text",
     "multiVersion": "flag",
     "multiOffers": "list",
 }
@@ -282,7 +283,7 @@ def load_special_cases(path: Path = SPECIAL_CASES) -> dict[str, dict[str, str | 
                 raise ValueError(f"{path} entry {app_id!r} {key} must be a string")
             if value != value.strip():
                 raise ValueError(f"{path} entry {app_id!r} {key} has surrounding whitespace")
-        for key in ("pricingLead", "titleTrademark"):
+        for key in ("pricingLead", "titleTrademark", "consoleExample"):
             if key in entry and not entry[key]:
                 raise ValueError(f"{path} entry {app_id!r} {key} must not be empty")
         cases[app_id] = dict(entry)
@@ -317,6 +318,18 @@ def branding_values(catalog_item: dict, special_cases: dict[str, dict[str, str |
     entry = special_cases.get(catalog_item.get("id")) or {}
     trademark = str(catalog_item.get("trademark") or "").strip()
     return {"titleTrademark": str(entry.get("titleTrademark") or trademark)}
+
+
+def console_values(catalog_item: dict, special_cases: dict[str, dict[str, str | bool | list[str]]]) -> dict:
+    """Resolve the one optional app-store example verified for this application.
+
+    The example is editorial wording, not catalog data: it may name only an
+    application the Console app store actually offers, and it keeps the
+    "What is included" bullet short (one name, at most 110 characters).
+    """
+    entry = special_cases.get(catalog_item.get("id")) or {}
+    example = str(entry.get("consoleExample") or "").strip()
+    return {"example": example, "exampleSuffix": f", such as {example}" if example else ""}
 
 
 def is_os_label(label: str) -> bool:

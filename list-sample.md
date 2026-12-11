@@ -32,7 +32,7 @@ Odoo is an open-source ERP and CRM platform covering sales, inventory, purchasin
 - Odoo 20 Community, from the upstream release.
 - PostgreSQL on the same VM; you can point Odoo at a managed instance instead.
 - Nginx, Docker Engine and Docker Compose.
-- Websoft9 Console for lifecycle operations — optional.
+- Optional Websoft9 Console: lifecycle operations plus extra apps from its app store.
 
 ### Usage instructions
 
