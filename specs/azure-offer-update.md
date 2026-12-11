@@ -47,10 +47,13 @@ Existing plan IDs are retained; current explicit non-commercial releases supply
 the copy through stable, explicitly defined source-order slots. Version tags are
 cleaned (leading `v` and non-meaningful suffixes) but never rejected for shape;
 if no explicit release remains, offer-level copy is refreshed and Plans are left
-untouched. **Pure-draft offer updates never create or delete a plan or plan child resource.**
+untouched. **A pure-draft offer with zero existing plans initializes one reviewed,
+image-free Public draft plan per explicit release.** Once any plan exists, this
+branch retains exact existing-plan mappings and does not automatically add plans.
+It never deletes a plan or plan child resource.
 One selected version targets one slot; multiple selected versions target one slot
 each. Missing slots, surplus plans, unknown legacy IDs and ambiguous mappings are
-reported, not repaired implicitly. Surplus plans stay untouched, never receive
+reported, not repaired implicitly (except the zero-plan initialization above). Surplus plans stay untouched, never receive
 duplicate first-version copy. All matched refreshed fields are sent even if unchanged.
 
 ### Stable Plan IDs and authored mappings
@@ -61,6 +64,11 @@ Slots refer to the source array's cleaned/deduplicated order; versions are not
 lexically sorted and old plan names are never parsed for assignment. A patch,
 minor or major version change updates the same position, not the resource ID.
 Changing which release is primary requires deliberately ordering the source.
+Zero-plan `azure-update` initialization uses these same source-order slot identities
+so the next normal draft refresh does not swap their versions. Creation actions and
+the review's `versionOrder` are processed numerically high to low, without renumbering
+the slots: for source `[3.9, 3.10]`, creation visits `release-2 = 3.10` before
+`standard = 3.9`. Labels are identities, not version rankings.
 
 Stable IDs map to themselves by convention. Legacy IDs require explicit per-offer
 configuration in `config/azure-plan-mappings.json`:
@@ -79,9 +87,11 @@ back to a listing-name match or sorting existing plan IDs.
 
 `planStructure` is retained in the review, summary and receipt: selected/actual
 counts, exact `updatedPlans`, `missingPlans`, `surplusPlans`, `unmappedPlans` and
-`skippedPlans`, plus `structureAdjustmentRequired`. Missing/incompatible plan
+`skippedPlans`, plus `structureAdjustmentRequired`. Zero-plan initialization also
+records `createdPlans`, `automaticCreation: true` and descending `versionOrder`.
+Missing/incompatible plan
 children or invalid plan schemas skip that plan group, not the valid offer-level
-update. Growth never adds a plan; shrink never removes one. Manual structure
+update. After initialization, growth never adds a plan; shrink never removes one. Manual structure
 changes require a separate explicit operator decision. Successful saves can return
 `planStructureAdjustmentRequired: true`; it is a follow-up report, not a failed
 offer save. Field verification separately reports `offerFieldsVerified` and
@@ -95,9 +105,10 @@ version plans (it is not always `standard`). A partial save may leave a technica
 resource skeleton; rebuilding fills its template fields and an absent
 `vmImageVersions` with `[]`, without copying or inventing VM images.
 
-Existing plan markets, audiences and VM images are preserved. Update does not
-populate markets on a missing plan. The reviewed market policy retained for
-explicit initial pricing/structure work resolves markets as:
+Existing plan markets, audiences and VM images are preserved. Zero-plan initialization
+uses the same four-resource builder as published-offer shortages: Public audience,
+visible availability, template pricing/technical settings, matching SKU ID and
+`vmImageVersions: []`. Markets resolve as:
 
 ```text
 config/azure-markets.json (official catalog) - template.planConfiguration.excludedMarkets
@@ -110,6 +121,21 @@ be unique lowercase two-letter codes present in the catalog, and cannot remove e
 market. No other offer is read at runtime for this list. The official catalog and
 the template's exclusion list are both approval-hashed; changing either requires a
 new plan.
+
+Initialization never uploads/copies images or publishes the offer. Each new plan's
+four resources are schema-validated together; an invalid group is skipped while
+valid offer/plan actions proceed. Orphaned plan children, mapping app mismatches,
+duplicate destinations and mappings requesting non-stable new IDs require manual
+review rather than guessed repairs. At most 100 plans are initialized. With no
+explicit release, only offer configuration is refreshed.
+
+The draft initialization policy is included in the approval source hash. New-plan
+actions, stable IDs and versions also bind `planSelectionHash`; apply re-reads the
+draft immediately before POST and rebuilds on snapshot drift. If another operation
+has created a plan, creation cannot silently become an existing-plan update: re-plan
+and review. Saved creations must not be replayed with the old approval. Status
+resolves new plan/child resources by external ID, including missing-child checks and
+the existing image-required draft outcome. Older approvals require a fresh plan.
 
 Microsoft does not document a market-list API in Product Ingestion: the
 `price-and-availability-market` schema only constrains an explicit string array, and

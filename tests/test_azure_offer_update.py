@@ -307,16 +307,26 @@ class AzureOfferUpdateTests(unittest.TestCase):
         self.assertNotIn("virtual-machine-plan-technical-configuration", kinds)
         self.assertIn("listing", kinds)
 
-    def test_update_without_existing_plans_refreshes_offer_and_reports_missing_plans(self):
+    def test_update_without_existing_plans_initializes_reviewed_image_free_plans(self):
         self.tree["resources"] = [row for row in self.tree["resources"] if "plan" not in row and service.updates.kind(row) != "plan"]
         report = {}
         payload, _ = service.build(self.tree, "draft", "test1234", ITEM, VERSIONS, "Product information",
                                     CONTACTS, AUDIENCE, None, LEAD_CONNECTION, plan_report=report)
-        self.assertFalse({service.updates.kind(row) for row in payload["resources"]} & service.PLAN_RESOURCES)
-        self.assertEqual([entry["slot"] for entry in report["missingPlans"]], ["standard", "release-2"])
-        self.assertTrue(report["structureAdjustmentRequired"])
+        plans = [row for row in payload["resources"] if service.updates.kind(row) == "plan"]
+        self.assertEqual([row["identity"]["externalId"] for row in plans], ["standard", "release-2"])
+        self.assertEqual([entry["planId"] for entry in report["createdPlans"]], ["standard", "release-2"])
+        self.assertFalse(report["missingPlans"])
+        self.assertFalse(report["structureAdjustmentRequired"])
+        for technical in (row for row in payload["resources"]
+                          if service.updates.kind(row) == "virtual-machine-plan-technical-configuration"):
+            self.assertEqual(technical["vmImageVersions"], [])
+            self.assertEqual(technical["skus"][0]["skuId"], technical["plan"]["resourceName"])
+        for price in (row for row in payload["resources"] if service.updates.kind(row) == "price-and-availability-plan"):
+            self.assertEqual(price["audience"], "public")
+            self.assertTrue(price["markets"])
+            self.assertNotIn("cn", price["markets"])
 
-    def test_existing_plan_sku_matches_id_and_updates_never_create_missing_plans(self):
+    def test_plan_sku_matches_id_for_existing_and_initialized_plans(self):
         for no_plans in (False, True):
             tree = copy.deepcopy(self.tree)
             if no_plans:
@@ -335,12 +345,151 @@ class AzureOfferUpdateTests(unittest.TestCase):
                     ref = ref["resourceName"]
                 self.assertEqual(technical["skus"][0]["skuId"], plans[ref])
                 self.assertEqual(technical["vmImageVersions"], [])
-            self.assertEqual(len(plans), 0 if no_plans else 1)
-            self.assertFalse(any("resourceName" in row or isinstance(row.get("plan"), dict) for row in payload["resources"]))
+            self.assertEqual(len(plans), len(VERSIONS) if no_plans else 1)
+            self.assertEqual(any("resourceName" in row or isinstance(row.get("plan"), dict)
+                                 for row in payload["resources"]), no_plans)
             if not no_plans:
                 technical["skus"][0]["skuId"] = "wrong-plan"
                 with self.assertRaisesRegex(ValueError, "SKU must match"):
                     service.validate_scope(payload["resources"], "draft")
+
+    def empty_tree(self):
+        tree = copy.deepcopy(self.tree)
+        tree["resources"] = [row for row in tree["resources"] if service.updates.kind(row) not in service.PLAN_RESOURCES]
+        return tree
+
+    def test_empty_draft_initializes_in_both_modes_without_explicit_version_does_not_create(self):
+        tree = self.empty_tree()
+        before = copy.deepcopy(tree)
+        for mode in service.MODES:
+            payload, _ = self.build(tree=tree, mode=mode, values=["3.10"])
+            self.assertEqual(setup.resource(payload, "plan")["identity"], {"externalId": "standard"})
+            payload, _ = self.build(tree=tree, mode=mode, values=["latest"])
+            self.assertFalse(any(service.updates.kind(row) in service.PLAN_RESOURCES for row in payload["resources"]))
+        self.assertEqual(tree, before)
+
+    def test_empty_draft_creates_descending_without_changing_slots_on_next_update(self):
+        tree = self.empty_tree()
+        report = {}
+        payload, _ = service.build(tree, "draft", "m0ee8nid", ITEM, ["3.9", "3.10"], "Asset",
+                                    CONTACTS, AUDIENCE, None, LEAD_CONNECTION, plan_report=report)
+        self.assertEqual(report["versionOrder"], ["3.10", "3.9"])
+        self.assertEqual([(row["version"], row["planId"]) for row in report["createdPlans"]],
+                         [("3.10", "release-2"), ("3.9", "standard")])
+        saved = copy.deepcopy(tree)
+        for row in payload["resources"]:
+            if service.updates.kind(row) not in service.PLAN_RESOURCES:
+                continue
+            row = copy.deepcopy(row)
+            if "resourceName" in row:
+                row["id"] = "plan/" + row.pop("resourceName")
+            else:
+                row["plan"] = "plan/" + row["plan"]["resourceName"]
+                row["id"] = service.updates.kind(row) + "/" + row["plan"].split("/")[1]
+            saved["resources"].append(row)
+        next_report = {}
+        service.build(saved, "draft", "m0ee8nid", ITEM, ["3.9", "3.10"], "Asset",
+                      CONTACTS, AUDIENCE, None, LEAD_CONNECTION, plan_report=next_report)
+        self.assertEqual({row["planId"]: row["version"] for row in report["createdPlans"]},
+                         {row["planId"]: row["version"] for row in next_report["updatedPlans"]})
+        self.assertFalse(next_report.get("createdPlans"))
+
+    def test_empty_draft_respects_mapping_guards_and_never_recreates_version_ids(self):
+        tree = self.empty_tree()
+        for app, slots in (("another-app", {}), (ITEM["id"], {"standard": "release-2", "release-2": "release-2"}),
+                           (ITEM["id"], {"standard": "release-19-old", "release-2": "v18"})):
+            config = {"schemaVersion": 1, "offers": {"test1234": {"app": app, "slots": slots}}}
+            with self.subTest(config=config), mock.patch.object(service.updates.plan_mapping, "configuration", return_value=config):
+                report = {}
+                payload, _ = service.build(tree, "draft", "test1234", ITEM, VERSIONS, "Asset",
+                                            CONTACTS, AUDIENCE, None, LEAD_CONNECTION, plan_report=report)
+                self.assertFalse(any(service.updates.kind(row) in service.PLAN_RESOURCES for row in payload["resources"]))
+                self.assertTrue(report["skippedPlans"])
+
+    def test_empty_draft_orphan_children_require_manual_review(self):
+        tree = self.empty_tree()
+        tree["resources"].append(copy.deepcopy(setup.resource(self.tree, "plan-listing")))
+        report = {}
+        payload, _ = service.build(tree, "draft", "test1234", ITEM, VERSIONS, "Asset",
+                                    CONTACTS, AUDIENCE, None, LEAD_CONNECTION, plan_report=report)
+        self.assertFalse(any(service.updates.kind(row) in service.PLAN_RESOURCES for row in payload["resources"]))
+        self.assertTrue(all(row["reason"] == "orphaned-plan-resources" for row in report["skippedPlans"]))
+
+    def test_empty_draft_schema_failure_skips_whole_new_plan_group(self):
+        tree = self.empty_tree()
+        def validate(payload, *args, **kwargs):
+            if len(payload["resources"]) == 4:
+                raise ValueError("invalid plan fixture")
+        with mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)), \
+             mock.patch.object(setup, "validate_current_schemas", side_effect=validate):
+            metadata, payload = service.prepare_offer(tree, "draft", "m0ee8nid", ITEM, ["19.0"], "Asset")
+        self.assertEqual(metadata["planStructure"]["createdPlans"], [])
+        self.assertEqual(metadata["planStructure"]["skippedPlans"][0]["reason"], "plan-schema-validation-failed")
+        self.assertFalse(any(service.updates.kind(row) in service.PLAN_RESOURCES for row in payload["resources"]))
+
+    def test_initialized_draft_readback_requires_new_plan_and_children(self):
+        tree = self.empty_tree()
+        payload, _ = self.build(tree=tree, values=["19.0"])
+        expectations = service.verification_expectations(payload, tree)
+        saved = copy.deepcopy(payload)
+        for index, row in enumerate(saved["resources"]):
+            if "resourceName" in row:
+                row["id"] = "plan/" + row.pop("resourceName")
+            if isinstance(row.get("plan"), dict):
+                row["plan"] = "plan/" + row["plan"]["resourceName"]
+                row["id"] = service.updates.kind(row) + f"/child-{index}"
+        record = {"offerId": "test1234", "productId": PRODUCT, "jobId": JOB,
+                  "verificationExpectations": expectations}
+        with mock.patch.object(service.pricing, "read_status", return_value={"jobStatus": "completed", "jobResult": "succeeded"}), \
+             mock.patch.object(setup, "get_tree", return_value=saved):
+            self.assertTrue(service.verify_record(record, "token")["planFieldsVerified"])
+            saved["resources"] = [row for row in saved["resources"] if service.updates.kind(row) != "plan-listing"]
+            checked = service.verify_record(record, "token")
+            self.assertFalse(checked["planFieldsVerified"])
+            self.assertIn("plan-listing", checked["fieldMismatches"])
+
+    def test_draft_initialization_policy_changes_require_fresh_approval(self):
+        current = service.source_hash(ITEM, VERSIONS, "Asset", IDENTITIES)
+        with mock.patch.object(service, "DRAFT_PLAN_POLICY_VERSION", 0):
+            self.assertNotEqual(current, service.source_hash(ITEM, VERSIONS, "Asset", IDENTITIES))
+
+    def test_empty_draft_apply_posts_creation_and_rejects_concurrent_plan_creation(self):
+        tree = self.empty_tree()
+        setup.resource(tree, "product")["identity"] = {"externalId": "m0ee8nid"}
+        for concurrent in (False, True):
+            with self.subTest(concurrent=concurrent), tempfile.TemporaryDirectory() as tmp, \
+                 mock.patch.object(commands, "ROOT", Path(tmp)), \
+                 mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
+                 mock.patch.object(service, "target", return_value=(tree, "draft", "m0ee8nid", {})) as target, \
+                 mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, None)), \
+                 mock.patch.object(setup, "validate_current_schemas"), \
+                 mock.patch.object(service.azure, "_access_token", return_value="token"), \
+                 mock.patch.object(draft, "_post_validated", return_value={"jobId": JOB}) as post:
+                plan, _ = service.prepare(ITEM, VERSIONS, IDENTITIES, "Asset", "token", "m0ee8nid")
+                self.assertTrue(plan["targets"][0]["planSelectionHash"])
+                if concurrent:
+                    changed = copy.deepcopy(tree)
+                    changed["resources"].extend(copy.deepcopy([
+                        row for row in self.tree["resources"] if service.updates.kind(row) in service.PLAN_RESOURCES]))
+                    target.side_effect = [(tree, "draft", "m0ee8nid", {}), (changed, "draft", "m0ee8nid", {})]
+                path, receipt = Path(tmp) / "plan.json", Path(tmp) / "receipt.json"
+                path.write_text(json.dumps(plan))
+                result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", ITEM["id"],
+                                                 "--catalog", "unused", "--update-type", "Asset", "--plan", str(path),
+                                                 "--approve-plan-hash", plan["planHash"], "--output", str(receipt)])
+                if concurrent:
+                    self.assertNotEqual(result.exit_code, 0)
+                    post.assert_not_called()
+                else:
+                    self.assertEqual(result.exit_code, 0, result.output)
+                    post.assert_called_once()
+                    record = json.loads(receipt.read_text())["targets"][0]
+                    self.assertEqual(len(record["planStructure"]["createdPlans"]), 2)
+                    self.assertEqual(record["planSelectionHash"], plan["targets"][0]["planSelectionHash"])
+                    self.assertTrue(any(row["selector"].get("planExternalId") == "standard"
+                                        for row in record["verificationExpectations"]))
+                    self.assertNotIn(LEAD_CONNECTION, receipt.read_text())
+                    self.assertIn("Create draft `standard`", service.markdown(plan))
 
     def test_legacy_multiplan_mapping_preserves_ids_on_version_updates_and_shrink(self):
         tree = copy.deepcopy(self.tree)

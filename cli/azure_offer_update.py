@@ -18,6 +18,7 @@ MARKET_CATALOG = ROOT / "config" / "azure-markets.json"
 OFFER_RESOURCES = {"product", "listing", "property", "price-and-availability-offer", "reseller", "listing-asset",
                    "commercial-marketplace-setup", "customer-leads"}
 PLAN_RESOURCES = {"plan", "plan-listing", "price-and-availability-plan", "virtual-machine-plan-technical-configuration"}
+DRAFT_PLAN_POLICY_VERSION = 1
 
 
 def offer_id(code):
@@ -255,6 +256,26 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     structure = {}
     if state == "draft":
         assignments, structure = updates.plan_mapping.match(tree, item["id"], generated, external)
+        if structure["existingPlanCount"] == 0:
+            # Keep source-order slot identities so the next ordinary draft update
+            # targets the same IDs; only the creation/review order descends.
+            structure.update(createdPlans=[], automaticCreation=True,
+                             versionOrder=selection.order_versions([row["version"] for row in generated]))
+            rendered_by_slot = {row["id"]: row for row in generated}
+            orphaned = any(updates.kind(row) in PLAN_RESOURCES for row in tree["resources"])
+            for entry in sorted(structure["missingPlans"],
+                                key=lambda row: selection.version_order_key(row["version"]), reverse=True):
+                if orphaned:
+                    structure["skippedPlans"].append({**entry, "reason": "orphaned-plan-resources"})
+                elif not updates.plan_mapping.SLOT.fullmatch(entry["planId"]):
+                    structure["skippedPlans"].append({**entry, "reason": "new-plan-requires-stable-label"})
+                elif len(structure["createdPlans"]) >= 100:
+                    structure["skippedPlans"].append({**entry, "reason": "new-plan-capacity"})
+                else:
+                    rows.extend(new_plan(tree["root"], rendered_by_slot[entry["slot"]], entry["planId"], template, markets))
+                    structure["createdPlans"].append({**entry, "imageRequired": True})
+            structure["missingPlans"] = []
+            structure["structureAdjustmentRequired"] = bool(structure["skippedPlans"])
         settings = template["planConfiguration"]
         for rendered, current in assignments:
             text = {key: rendered[key] for key in draft.PLAN_FIELDS}
@@ -350,7 +371,7 @@ def validate_scope(rows, state, plan_structure=None):
         if isinstance(ref, dict):
             ref = ref.get("resourceName")
         external = row.get("identity", {}).get("externalId") if kind == "plan" else plans.get(ref)
-        new = state == "published" and external in additions
+        new = external in additions
         logo_delete = (kind == "listing-asset" and row.get("lifecycleState") == "deleted"
                        and isinstance(row.get("id"), str) and isinstance(row.get("product"), str))
         if (kind not in allowed or ("lifecycleState" in row and not logo_delete)
@@ -418,7 +439,8 @@ def source_hash(item, values, mode, identities):
                     "template": read_json(draft.TEMPLATE), "vendor": read_json(draft.DATA / "vendor.json"),
                     "specialCases": read_json(draft.SPECIAL_CASES), "catalogFallbacks": read_json(draft.CATALOG_FALLBACKS),
                     "marketCatalog": read_json(MARKET_CATALOG),
-                    "planMappings": updates.plan_mapping.configuration(),
+                     "planMappings": updates.plan_mapping.configuration(),
+                     "draftPlanPolicy": DRAFT_PLAN_POLICY_VERSION,
                     "planSelectionPolicy": selection.POLICY_VERSION, "osCatalog": selection.os_catalog.CATALOG})
 
 
@@ -501,7 +523,8 @@ def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas
                 "overwriteHash": overwrite_hash(payload, state), "changes": changes(payload, tree),
                 "recommendedPlans": recommended if state == "published" and not structure.get("planWritesAllowed") else [],
                 "planStructure": structure,
-                "planSelectionHash": selection.assignment_hash(structure) if state == "published" else None,
+                "planSelectionHash": selection.assignment_hash(structure)
+                if state == "published" or structure.get("automaticCreation") else None,
                 "categorySource": category_source,
                 "customerLeads": lead_metadata}
     return metadata, payload
@@ -659,7 +682,7 @@ def markdown(plan):
     for target_row in plan["targets"]:
         lines += [f"### {target_row['offerId']} ({target_row['publicationState']})", ""]
         if target_row["publicationState"] == "draft":
-            lines += ["Full offer refresh and exact mapped existing-plan updates only; no automatic plan creation or deletion.",
+            lines += ["Full offer refresh and exact mapped existing-plan updates; zero-plan offers initialize reviewed image-free plans. No plan deletion.",
                       "Contacts, CSP, preview audience, commercial setup, pricing, technical settings and logos are refreshed. Existing VM images are preserved.",
                       "Existing logo slots are replaced (delete + create) so Partner Center ingests the current source image.", ""]
         else:
