@@ -15,7 +15,7 @@ from . import azure_market as azure
 from . import os_catalog
 from .offer import (DATA, SPECIAL_CASES, branding_values, console_values, edition_values,
                     format_template, is_community_version, load_special_cases, read_json,
-                    select_vendor, version_values)
+                    select_vendor, split_offer_label, version_values)
 
 TEMPLATE = DATA / "templates" / "azure-ami-vmlab.json"
 CATALOG_FALLBACKS = DATA / "azure-catalog-fallbacks.json"
@@ -111,9 +111,44 @@ def os_values(template):
             "display": " ".join(part for part in (name, version, suffix) if part)}
 
 
+def variant_branding(values: dict, label: str) -> dict:
+    """Apply a non-OS offer label to public title branding only.
+
+    Azure operating systems are plan/image facts, not copy labels. Rejecting an
+    OS label here prevents a caller from rewriting an Azure VM title as if the
+    image could be changed. Body copy keeps the catalog trademark; the offer
+    alias is labeled separately.
+    """
+    if str(label).strip().casefold() in {"", "base", "none", "remove label"}:
+        return values
+    os_label, others = split_offer_label(label)
+    if os_label:
+        raise ValueError("Azure VMLab copy supports non-OS labels only; operating-system labels are not supported")
+    trademark = str(values.get("titleTrademark") or "").strip()
+    for part in others:
+        if part.casefold() not in trademark.casefold():
+            trademark = f"{trademark} {part}".strip()
+    return {**values, "titleTrademark": trademark}
+
+
+def variant_text(value: str, trademark: str, label: str) -> str:
+    """Insert one non-OS label after a trademark; leave unrelated copy unchanged."""
+    if str(label).strip().casefold() in {"", "base", "none", "remove label"}:
+        return value
+    os_label, others = split_offer_label(label)
+    if os_label:
+        raise ValueError("Azure VMLab copy supports non-OS labels only; operating-system labels are not supported")
+    if not others:
+        return value
+    if not trademark or trademark not in value:
+        raise ValueError(f"label target does not contain trademark {trademark!r}")
+    return value.replace(trademark, trademark + "".join(f" {part}" for part in others), 1)
+
+
 def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
                      template_path: Path = TEMPLATE, version_options: list[str] | None = None,
-                     websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES) -> tuple[dict, dict]:
+                     websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES,
+                     label: str = "") -> tuple[dict, dict]:
     """Shared application context for offer copy and individual plan copy."""
     fallbacks = read_json(CATALOG_FALLBACKS)
     if fallbacks.get("schemaVersion") != 1 or not isinstance(fallbacks.get("apps"), dict):
@@ -195,16 +230,19 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
              "branding": branding_values(catalog, special_cases), "editions": edition_values(catalog, special_cases),
              "console": console_values(catalog, special_cases),
               "os": os_values(template), "planConfiguration": template["planConfiguration"]}
+    if label:
+        roots["branding"] = variant_branding(roots["branding"], label)
     return template, roots
 
 
 def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
           template_path: Path = TEMPLATE, version_options: list[str] | None = None,
-          websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES) -> dict:
+          websoft9_version: str = "", special_cases_path: Path = SPECIAL_CASES,
+          label: str = "") -> dict:
     if not OFFER_ID.fullmatch(offer_id):
         raise ValueError("offer id must be exactly 8 lowercase letters or digits")
     template, roots = template_context(item, vendor_path, template_path, version_options,
-                                       websoft9_version, special_cases_path)
+                                       websoft9_version, special_cases_path, label)
     copy = template["listingCopy"]
     text = lambda value: format_template(value, roots)
     description = []
@@ -260,7 +298,7 @@ def build(item: dict, offer_id: str, vendor_path: Path = DATA / "vendor.json",
     payload = {"$schema": schema("configure"), "resources": [
         {"$schema": schema("product"), "resourceName": "newProduct",
          "identity": {"externalId": offer_id}, "type": "azureVirtualMachine",
-          "alias": text(template["offerAlias"])}, listing,
+          "alias": variant_text(text(template["offerAlias"]), roots["catalog"]["trademark"], label)}, listing,
     ]}
     validate_payload(payload)
     return payload

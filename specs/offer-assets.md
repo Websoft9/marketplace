@@ -83,7 +83,7 @@ files and supplies `--assets`, the exact reviewed `--approve-plan-hash`, and
 Prepare/upload/check images separately before starting the workflow; this Action
 does not generate screenshots or upload images. Keep sources unchanged until AWS
 finishes processing, not merely until the submit-only Action finishes. Product
-code can limit the target; Label must remain Auto in Asset mode. Existing target
+code can limit the target; Label must remain Auto in AWS Asset mode. Existing target
 resolution (including its catalog/version snapshot dependencies) is shared.
 The run name and summaries identify the selected operation, and both modes share
 the application/cloud concurrency group to avoid simultaneous revision changes.

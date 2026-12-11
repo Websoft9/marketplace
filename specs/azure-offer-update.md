@@ -27,7 +27,16 @@ publisher (`azure`) is not enabled for updates.
   A confirmed draft resource tree with draft-only or empty submission evidence
   selects the full draft branch. Malformed target evidence still stops the run.
   Absence from the storefront alone never proves that an offer is a draft.
-- Label must remain **Auto**; VMLab uses its own template, not AWS variants.
+- Label is optional. `Auto` keeps automatic offer discovery and base template copy.
+  `Remove label` writes base copy. A declared non-OS label such as `Multisite`
+  changes the public offer title and offer alias only; plans and all other copy
+  remain unchanged. Without `product_code`, a
+  forced label narrows published-offer discovery to titles containing that
+  label; base excludes labeled offers. With an explicit Offer ID it only forces
+  copy. Operating-system labels (`Ubuntu`, `Debian`, or any OS family) are
+  rejected because the Azure image OS is a plan/image fact, not a copy variant.
+  An explicit label is bound to the approval hash; pre-label approval artifacts
+  remain valid for Auto and require a fresh review only when a label is forced.
 
 ## Draft: full template refresh
 
@@ -562,6 +571,13 @@ mk --env-file .secrets/azure-vmlab.env offer azure-update apply \
   --plan /tmp/opencode/azure-plan.json --approve-plan-hash <reviewed-hash> \
   --output /tmp/opencode/azure-apply.json
 ```
+
+Add `--label Multisite` to force a declared non-OS variant, or `--label base`
+(also accepted as `Remove label` in the Action) for base copy. The label changes
+only the public offer title and offer alias; plan names and other copy are not
+labeled. Without `--code`, the label narrows published-offer discovery; with
+`--code`, it forces the title/alias for that offer. Plan and apply must use the
+same plan artifact, so the reviewed label is carried into apply.
 
 ## Current API evidence
 

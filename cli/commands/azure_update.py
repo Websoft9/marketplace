@@ -52,6 +52,10 @@ def sources(app, catalog, versions, product_catalog):
     return items[app], values, identities
 
 
+def declared_multi_offers(app):
+    return (load_special_cases().get(app) or {}).get("multiOffers")
+
+
 @click.group("azure-update")
 def azure_update_command():
     """Update existing VMLab offers, including drafts; never publish."""
@@ -80,14 +84,20 @@ def snapshot_command(source, output):
 @azure_update_command.command("plan")
 @inputs
 @click.option("--code", "--offer-id", default=None, help="Explicit offer ID (required for drafts) or VMLab publisher code.")
+@click.option("--label", "--offer", "label", default=None, metavar="LABEL",
+              help="Force one non-OS copy label (for example Multisite) or base/Remove label. "
+                   "Operating-system labels are not supported for Azure.")
 @click.option("--output", required=True, type=click.Path(dir_okay=False, path_type=Path))
-def plan_command(app, catalog, versions, product_catalog, update_type, code, output):
+def plan_command(app, catalog, versions, product_catalog, update_type, code, label, output):
     try:
         if code:
             service.offer_id(code)
         item, values, identities = sources(app, catalog, versions, product_catalog)
+        multi_offers = declared_multi_offers(app)
+        service.label_value(item, label, multi_offers)
         token = azure_market._access_token(60, "azure-vmlab")
-        plan, _ = service.prepare(item, values, identities, update_type, token, code)
+        plan, _ = service.prepare(item, values, identities, update_type, token, code,
+                                  label=label, multi_offers=multi_offers)
         catalog_file.replace(output, json.dumps(plan, indent=2, ensure_ascii=False) + "\n",
                              expected=catalog_file.read_bytes(output))
         click.echo(json.dumps({"planHash": plan["planHash"], "targets": len(plan["targets"]), "submitted": False}))
@@ -137,7 +147,11 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                 except BlockingIOError:
                     raise ValueError("another offer update is in progress") from None
             persist()  # Replace an old output with this execution, before preparation.
-            fresh, payloads = service.prepare(item, values, identities, update_type, token, plan.get("explicitCode"))
+            fresh, payloads = service.prepare(item, values, identities, update_type, token, plan.get("explicitCode"),
+                                              label=plan.get("label"),
+                                              multi_offers=declared_multi_offers(app))
+            if fresh.get("label") != plan.get("label"):
+                raise ValueError("reviewed label changed since planning; no write performed")
             if [row["offerId"] for row in fresh["targets"]] != [row["offerId"] for row in plan["targets"]]:
                 raise ValueError("offer target set changed since review; no write performed")
             for reviewed, current in zip(plan["targets"], fresh["targets"]):

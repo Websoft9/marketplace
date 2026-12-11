@@ -33,8 +33,12 @@ resolution and ChangeSet rules below are unchanged. Azure uses a separate
 existing-offer adapter: drafts require an explicit `product_code`/Offer ID and
 refresh all template configuration regardless of update type; published offers
 refresh all non-plan template configuration in either update type, never write any plan, and show
-suggested plan `name`, `summary`, `description` in the summary. Label must remain
-Auto. Both branches retain artifacts and protected Environment approval. Azure
+suggested plan `name`, `summary`, `description` in the summary. For Azure,
+Label accepts **Auto**, **Remove label** and declared non-OS labels such as
+**Multisite**; an explicit label changes only the public offer title and offer
+alias, never plan names or other copy. OS labels are rejected because the Azure
+image OS is a plan fact.
+Both branches retain artifacts and protected Environment approval. Azure
 saves Partner Center draft configuration only, without automatic publication.
 Azure applies are serialized per offer using the plan's single resolved offer ID,
 falling back to the application id for a multi-offer plan; the read-only plan job
@@ -56,14 +60,20 @@ or **Asset**. For AWS, one run updates only the selected field group; Azure alwa
 refreshes the full template scope described above. Run names include
 the update type and `appid`; artifacts use `appid`. `label` defaults to **Auto**,
 which passes no forced `--offer` and keeps
-automatic label detection. **Remove label** forces `--offer=base` for the specified
-`product_code`, regenerating copy without a label; it does not change the image OS.
-Other choices force their named label. Any non-Auto choice requires a product code
-and must be declared in the application's `multiOffers` (empty string for base).
-The form no longer exposes the internal `none`/`base` names. It does not publish
-files committed under `data/.work/<cloud>/`; that directory is git-ignored.
-In Asset mode, Label must remain Auto (non-Auto fails before any cloud access);
-`product_code` can still restrict the target without changing product wording.
+automatic label detection. **Remove label** forces base copy (AWS
+`--offer=base`, Azure `--label=base`), regenerating copy without a label; it
+does not change the image OS. Other choices force their named label. For AWS,
+any non-Auto choice requires a product code and must be declared in the
+application's `multiOffers` (empty string for base). For Azure, a non-Auto
+label may omit the code to narrow published-offer discovery to that declared
+variant; with a code it forces that offer's title/alias only and must be a non-OS variant
+(`Multisite`), or base. `Ubuntu` and `Debian` fail before any cloud access for
+Azure. The form no longer exposes the internal `none`/`base` names. It does not
+publish files committed under `data/.work/<cloud>/`; that directory is
+git-ignored. In AWS Asset mode, Label must remain Auto (non-Auto fails before
+any cloud access); `product_code` can still restrict the target without changing
+product wording. Azure Asset mode uses the same full refresh as product
+information and keeps the same label rules.
 
 `appid` accepts exactly one id. Comma-separated or whitespace-separated lists
 are rejected by preflight and the offer commands before catalog/API access.

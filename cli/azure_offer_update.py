@@ -11,7 +11,7 @@ import urllib.parse
 from . import azure_draft as draft, azure_draft_plan as pricing, azure_draft_setup as setup
 from . import azure_draft_update as updates, azure_market as azure, offer_resolve
 from . import azure_leads, azure_plan_selection as selection
-from .offer import ROOT, digest, read_json
+from .offer import ROOT, digest, is_os_label, read_json
 
 MODES = ("Product information", "Asset")
 MARKET_CATALOG = ROOT / "config" / "azure-markets.json"
@@ -28,6 +28,38 @@ def offer_id(code):
     if not azure._SEGMENT.fullmatch(value) or "." in value:
         raise ValueError("invalid VMLab offer id or publisher code")
     return value
+
+
+_BASE_LABELS = {"", "base", "none", "remove label"}
+
+
+def label_value(item, label, multi_offers=None):
+    """Validate one optional Azure title/alias label; OS variants are plan facts.
+
+    ``None`` means Auto (no forced label). ``base``/empty/Remove label forces
+    base title/alias. Other labels must be declared non-OS variants, so an
+    Azure write can never claim a different image operating system through
+    title wording.
+    """
+    if label is None:
+        return None
+    requested = str(label).strip()
+    if requested.casefold() in _BASE_LABELS:
+        return ""
+    if any(is_os_label(part) for part in offer_resolve.offer_parts(requested)):
+        raise ValueError("Azure VMLab labels support Auto, Remove label and declared non-OS labels; "
+                         "operating-system labels such as Ubuntu or Debian are not supported")
+    if offer_resolve.variant_key(requested) not in offer_resolve.declared_offers(multi_offers or []):
+        raise ValueError(f"offer {requested!r} is not declared in multiOffers for {item['id']!r}")
+    return offer_resolve.canonical_offer(requested, multi_offers or [])
+
+
+def detected_label(title, multi_offers):
+    """Non-OS label evidence from a public title only, never capability copy."""
+    labels = [label for label in offer_resolve.declared_labels(multi_offers) if offer_resolve.contains(title, label)]
+    if len(labels) > 1:
+        raise ValueError("multiple offer labels detected in the published title: " + ", ".join(labels))
+    return "; ".join(labels)
 
 
 def publication_state(rows):
@@ -92,7 +124,8 @@ def target(code, token, timeout=60, *, include_plan_evidence=False):
     return tree, state, external, seller
 
 
-def resolve(item, identities, token, code=None, timeout=60):
+def resolve(item, identities, token, code=None, label=None, multi_offers=None, timeout=60):
+    requested = label_value(item, label, multi_offers)
     if code:
         return [offer_id(code)]
     products = azure.list_products(platform=draft.PLATFORM, timeout=timeout)
@@ -102,10 +135,19 @@ def resolve(item, identities, token, code=None, timeout=60):
         if evidence["status"] == "ambiguous" and item["id"] in evidence["candidates"]:
             raise ValueError("ambiguous public application match; provide an offer id")
         if evidence["appId"] == item["id"]:
-            matches.append(offer_id(product.code))
+            matches.append(product)
+    if requested is not None:
+        wanted = offer_resolve.variant_key(requested)
+        matches = [product for product in matches
+                   if offer_resolve.variant_key(detected_label(product.title, multi_offers)) == wanted]
+        if not matches:
+            raise ValueError(f"no published offer for {item['id']!r} matches label {requested or 'base'!r}")
+        if len(matches) > 1:
+            raise ValueError(f"label {requested or 'base'!r} matches {len(matches)} published offers; "
+                             "provide an offer id")
     if not matches:
         raise ValueError("no published offer matches the application; draft offers require an explicit offer id")
-    return sorted(set(matches))
+    return sorted({offer_id(product.code) for product in matches})
 
 
 def market_catalog():
@@ -214,7 +256,7 @@ def logos(tree, urls):
 
 
 def build(tree, state, external, item, values, mode, contacts=None, audience=None, markets=None, leads_connection=None,
-          *, plan_report=None):
+          *, plan_report=None, label=None):
     if mode not in MODES or state not in {"draft", "published"}:
         raise ValueError("unsupported update mode or publication state")
     template = read_json(draft.TEMPLATE)
@@ -224,7 +266,7 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     # Creation renderer enforces eight-character NEW IDs; the external ID here
     # is immutable and can be a legacy published identifier instead.
     authored = draft.build(item, "render00",
-                           version_options=updates.explicit_versions(values))
+                           version_options=updates.explicit_versions(values), label=label or "")
     # Both Action modes synchronize offer configuration. Published offers use
     # copy-only existing-plan edits; never overwrite their price/image settings.
     if not contacts or not audience:
@@ -434,14 +476,19 @@ def changes(payload, tree):
     return result
 
 
-def source_hash(item, values, mode, identities):
-    return digest({"item": item, "versions": values, "mode": mode, "identities": identities,
-                    "template": read_json(draft.TEMPLATE), "vendor": read_json(draft.DATA / "vendor.json"),
-                    "specialCases": read_json(draft.SPECIAL_CASES), "catalogFallbacks": read_json(draft.CATALOG_FALLBACKS),
-                    "marketCatalog": read_json(MARKET_CATALOG),
-                     "planMappings": updates.plan_mapping.configuration(),
-                     "draftPlanPolicy": DRAFT_PLAN_POLICY_VERSION,
-                    "planSelectionPolicy": selection.POLICY_VERSION, "osCatalog": selection.os_catalog.CATALOG})
+def source_hash(item, values, mode, identities, label=None):
+    document = {"item": item, "versions": values, "mode": mode, "identities": identities,
+                "template": read_json(draft.TEMPLATE), "vendor": read_json(draft.DATA / "vendor.json"),
+                "specialCases": read_json(draft.SPECIAL_CASES), "catalogFallbacks": read_json(draft.CATALOG_FALLBACKS),
+                "marketCatalog": read_json(MARKET_CATALOG),
+                 "planMappings": updates.plan_mapping.configuration(),
+                 "draftPlanPolicy": DRAFT_PLAN_POLICY_VERSION,
+                "planSelectionPolicy": selection.POLICY_VERSION, "osCatalog": selection.os_catalog.CATALOG}
+    # Keep pre-label Auto approvals valid; an explicit base or variant label is
+    # authored input and must be re-reviewed.
+    if label is not None:
+        document["label"] = label
+    return digest(document)
 
 
 def overwrite_hash(payload, state=None):
@@ -493,13 +540,13 @@ def overwrite_hash(payload, state=None):
 
 
 def prepare_offer(tree, state, external, item, values, mode, timeout=60, schemas=None,
-                  leads_connection=None, lead_metadata=None):
+                  leads_connection=None, lead_metadata=None, *, label=None):
     config, audience, markets = template_config(need_markets=False)
     if leads_connection is None:
         leads_connection, lead_metadata = azure_leads.connection(timeout)
     structure = {}
     payload, recommended = build(tree, state, external, item, values, mode, config, audience, markets, leads_connection,
-                                  plan_report=structure)
+                                  plan_report=structure, label=label)
     category_source = structure.pop("categorySource", None)
     documents = schemas if schemas is not None else {}
     if "updatedPlans" in structure:
@@ -537,25 +584,26 @@ def validate_overwrite(reviewed, current):
             raise ValueError("offer identity, write scope or approved overwrite content changed; re-run plan and review")
 
 
-def prepare(item, values, identities, mode, token, code=None, timeout=60):
+def prepare(item, values, identities, mode, token, code=None, timeout=60, *, label=None, multi_offers=None):
     targets = []
     payloads = []
     schemas = {}
     leads_connection = None
     lead_metadata = None
-    for external in resolve(item, identities, token, code, timeout):
+    variant = label_value(item, label, multi_offers)
+    for external in resolve(item, identities, token, code, variant, multi_offers, timeout):
         tree, state, external, _ = target(external, token, timeout, include_plan_evidence=True)
         if not code and state != "published":
             raise ValueError("draft offers require an explicit offer id")
         if leads_connection is None:
             leads_connection, lead_metadata = azure_leads.connection(timeout)
         metadata, payload = prepare_offer(tree, state, external, item, values, mode, timeout, schemas,
-                                          leads_connection, lead_metadata)
+                                          leads_connection, lead_metadata, label=variant)
         targets.append(metadata)
         payloads.append(payload)
     plan = {"schemaVersion": 2, "platform": draft.PLATFORM, "app": item["id"], "updateType": mode,
-            "sourceHash": source_hash(item, values, mode, identities), "explicitCode": code,
-            "targets": targets, "publicationRequested": False}
+            "sourceHash": source_hash(item, values, mode, identities, variant), "explicitCode": code,
+            "label": variant, "targets": targets, "publicationRequested": False}
     plan["planHash"] = digest(plan)
     return plan, payloads
 
@@ -565,7 +613,7 @@ def validate_plan(plan, approved_hash, item, values, identities, mode):
     if (plan.get("platform") != draft.PLATFORM or plan.get("schemaVersion") != 2
             or not plan.get("targets") or plan.get("app") != item["id"] or plan.get("updateType") != mode
             or plan.get("planHash") != digest(unhashed) or plan["planHash"] != approved_hash
-            or plan.get("sourceHash") != source_hash(item, values, mode, identities)):
+            or plan.get("sourceHash") != source_hash(item, values, mode, identities, plan.get("label"))):
         raise ValueError("reviewed plan identity, approval hash or source snapshot differs; "
                           "re-run plan and review the new plan hash")
 
@@ -675,10 +723,15 @@ def verify_record(record, token, timeout=60):
 
 
 def markdown(plan):
+    label = plan.get("label")
+    label_text = "Auto" if label is None else ("Remove label" if label == "" else str(label))
     lines = ["## Azure VMLab Offer Update", "", f"Update type: {plan['updateType']}",
+              f"Label: {html.escape(label_text)}",
               "", "Saves Partner Center draft configuration only; no publication or VM image upload.",
               "Each execution independently overwrites template-owned fields; old receipts and unpublished draft copy do not block updates.",
              f"Plan hash: `{plan['planHash']}`", ""]
+    if label is not None:
+        lines += ["Label changes the public offer title and offer alias only; plan names and other copy are not labeled.", ""]
     for target_row in plan["targets"]:
         lines += [f"### {target_row['offerId']} ({target_row['publicationState']})", ""]
         if target_row["publicationState"] == "draft":

@@ -20,6 +20,8 @@ from tests.test_azure_draft_setup import PRODUCT, CONTACT, SUBSCRIPTION, JOB, LE
 
 
 IDENTITIES = {"activepieces": ["Activepieces"], "wordpress": ["WordPress"]}
+WP_ITEM = {"id": "wordpress", "trademark": "WordPress", "summary": "Publishing platform",
+           "overview": "Publish and manage websites."}
 VERSIONS = ["0.93.0", "0.92.3"]
 CONTACTS = {field: copy.deepcopy(CONTACT) for field in
             ("supportContact", "engineeringContact", "cloudSolutionProviderContact")}
@@ -453,6 +455,16 @@ class AzureOfferUpdateTests(unittest.TestCase):
         with mock.patch.object(service, "DRAFT_PLAN_POLICY_VERSION", 0):
             self.assertNotEqual(current, service.source_hash(ITEM, VERSIONS, "Asset", IDENTITIES))
 
+    def test_explicit_label_changes_the_approval_source_hash_but_auto_stays_compatible(self):
+        auto = service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES)
+        self.assertEqual(auto, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES, None))
+        self.assertNotEqual(auto, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES, ""))
+        self.assertNotEqual(auto, service.source_hash(ITEM, VERSIONS, "Product information", IDENTITIES, "Multisite"))
+        plan, _ = self.prepared()
+        plan.pop("label")
+        plan["planHash"] = digest({key: value for key, value in plan.items() if key != "planHash"})
+        service.validate_plan(plan, plan["planHash"], ITEM, VERSIONS, IDENTITIES, "Product information")
+
     def test_empty_draft_apply_posts_creation_and_rejects_concurrent_plan_creation(self):
         tree = self.empty_tree()
         setup.resource(tree, "product")["identity"] = {"externalId": "m0ee8nid"}
@@ -623,6 +635,60 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(service.resolve(ITEM, IDENTITIES, "token", "test1234"), ["test1234"])
             query.assert_not_called()
 
+    def test_label_selection_is_non_os_and_uses_published_title_evidence(self):
+        prefix = service.azure.supplier("azure-vmlab")[0]
+        products = [
+            Product(code=prefix + ".wordpress", entity_id=PRODUCT, title="WordPress on Ubuntu 22.04",
+                    summary="Publish sites"),
+            Product(code=prefix + ".wordpressmultisite", entity_id=PRODUCT, title="WordPress Multisite on Ubuntu 22.04",
+                    summary="Publish multiple sites"),
+        ]
+        multi_offers = ["", "Multisite"]
+        with mock.patch.object(service.azure, "list_products", return_value=products):
+            self.assertEqual(service.resolve(WP_ITEM, IDENTITIES, "token", multi_offers=multi_offers),
+                             ["wordpress", "wordpressmultisite"])
+            self.assertEqual(service.resolve(WP_ITEM, IDENTITIES, "token", label="Multisite",
+                                             multi_offers=multi_offers), ["wordpressmultisite"])
+            self.assertEqual(service.resolve(WP_ITEM, IDENTITIES, "token", label="Remove label",
+                                             multi_offers=multi_offers), ["wordpress"])
+            self.assertEqual(service.resolve(WP_ITEM, IDENTITIES, "token", label="base",
+                                             multi_offers=multi_offers), ["wordpress"])
+        self.assertIsNone(service.label_value(WP_ITEM, None, multi_offers))
+        self.assertEqual(service.label_value(WP_ITEM, "Remove label", multi_offers), "")
+        self.assertEqual(service.label_value(WP_ITEM, "multisite", multi_offers), "Multisite")
+        for label in ("Ubuntu", "Ubuntu 22.04", "Debian", "Ubuntu; Multisite"):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "operating-system labels"):
+                service.label_value(WP_ITEM, label, multi_offers)
+        with self.assertRaisesRegex(ValueError, "not declared in multiOffers"):
+            service.label_value(WP_ITEM, "Multisite", None)
+        with mock.patch.object(service.azure, "list_products", return_value=[products[1]]):
+            with self.assertRaisesRegex(ValueError, "matches label 'base'"):
+                service.resolve(WP_ITEM, IDENTITIES, "token", label="Remove label", multi_offers=multi_offers)
+
+    def test_label_changes_only_public_listing_title_and_offer_alias(self):
+        drafted = service.build(self.tree, "draft", "test1234", WP_ITEM, VERSIONS, "Product information",
+                                CONTACTS, AUDIENCE, ["us", "gb"], LEAD_CONNECTION, label="Multisite")
+        payload = drafted[0]
+        listing = setup.resource(payload, "listing", kind="azureVM", languageId="en-us")
+        product = setup.resource(payload, "product")
+        self.assertIn("WordPress Multisite on Azure", listing["title"])
+        self.assertEqual(product["alias"], "WordPress Multisite with Websoft9")
+        names = [row["name"] for row in payload["resources"]
+                 if service.updates.kind(row) == "plan-listing"]
+        self.assertTrue(names)
+        self.assertTrue(all("WordPress Multisite" not in name for name in names))
+        plan_aliases = [row["alias"] for row in payload["resources"]
+                        if service.updates.kind(row) == "plan"]
+        self.assertTrue(plan_aliases)
+        self.assertTrue(all("WordPress Multisite" not in alias for alias in plan_aliases))
+        base = service.build(self.tree, "draft", "test1234", WP_ITEM, VERSIONS, "Product information",
+                             CONTACTS, AUDIENCE, ["us", "gb"], LEAD_CONNECTION, label="")[0]
+        self.assertNotIn("Multisite", setup.resource(base, "listing", kind="azureVM", languageId="en-us")["title"])
+        self.assertEqual(setup.resource(base, "product")["alias"], "WordPress with Websoft9")
+        with self.assertRaisesRegex(ValueError, "operating-system labels"):
+            service.build(self.tree, "draft", "test1234", WP_ITEM, VERSIONS, "Product information",
+                          CONTACTS, AUDIENCE, ["us", "gb"], LEAD_CONNECTION, label="Ubuntu")
+
     def prepared(self, state="published"):
         with mock.patch.object(service, "resolve", return_value=["test1234"]), \
              mock.patch.object(service, "target", return_value=(self.tree, state, "test1234", {})), \
@@ -697,6 +763,30 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertEqual(post.call_count, 3)
             self.assertFalse(list((Path(tmp) / "data/.work/azure-vmlab").glob("*-action-*.json")))
+
+    def test_cli_apply_reuses_the_reviewed_non_os_label(self):
+        with mock.patch.object(service, "resolve", return_value=["test1234"]), \
+             mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+             mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, ["us"])), \
+             mock.patch.object(setup, "validate_current_schemas"):
+            plan, payloads = service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token",
+                                             "test1234", label="Multisite", multi_offers=["", "Multisite"])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
+             mock.patch.object(commands, "declared_multi_offers", return_value=["", "Multisite"]) as offers, \
+             mock.patch.object(service.azure, "_access_token", return_value="secret-token"), \
+             mock.patch.object(service, "prepare", return_value=(plan, payloads)) as prepare, \
+             mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+             mock.patch.object(draft, "_post_validated", return_value={"jobId": JOB}):
+            path, output = Path(tmp) / "plan.json", Path(tmp) / "receipt.json"
+            path.write_text(json.dumps(plan))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"],
+                                             "--output", str(output)])
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(prepare.call_args.kwargs["label"], "Multisite")
+            self.assertEqual(prepare.call_args.kwargs["multi_offers"], ["", "Multisite"])
+            offers.assert_called_once_with("activepieces")
 
     def test_cli_draft_snapshot_drift_does_not_block_overwrite(self):
         plan, payloads = self.prepared()

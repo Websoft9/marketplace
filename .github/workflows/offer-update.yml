@@ -33,7 +33,7 @@ on:
         required: false
         type: string
       label:
-        description: "Label: force only for the specified code"
+        description: "Label: force a variant; Azure supports Auto, Remove label and Multisite"
         required: false
         type: choice
         default: Auto
@@ -73,20 +73,26 @@ jobs:
           case "$UPDATE_TYPE" in
             "Product information") ;;
             Asset)
-              if [[ -n "$OFFER" && "$OFFER" != "Auto" ]]; then
+              if [[ "$CLOUD" == "aws" && -n "$OFFER" && "$OFFER" != "Auto" ]]; then
                 echo "::error::Asset updates require Label Auto; labels only affect product information."
                 exit 1
               fi
               ;;
             *) echo "::error::Unsupported update type."; exit 1 ;;
           esac
-          if [[ -n "$OFFER" && "$OFFER" != "Auto" && -z "${CODE//[[:space:]]/}" ]]; then
+          if [[ "$CLOUD" == "aws" && -n "$OFFER" && "$OFFER" != "Auto" && -z "${CODE//[[:space:]]/}" ]]; then
             echo "::error::Label requires a product code."
             exit 1
           fi
-          if [[ "$CLOUD" == "azure-vmlab" && -n "$OFFER" && "$OFFER" != "Auto" ]]; then
-            echo "::error::Azure VMLab updates require Label Auto; Azure uses its own template."
-            exit 1
+          if [[ "$CLOUD" == "azure-vmlab" ]]; then
+            case "$OFFER" in
+              ""|Auto|"Remove label"|Multisite) ;;
+              Ubuntu|Debian)
+                echo "::error::Azure VMLab does not support operating-system labels; use Auto, Remove label or Multisite."
+                exit 1
+                ;;
+              *) echo "::error::Unsupported Azure VMLab label; use Auto, Remove label or Multisite."; exit 1 ;;
+            esac
           fi
 
       - name: Check out repository
@@ -245,6 +251,11 @@ jobs:
           if [[ -n "$CODE" ]]; then
             args+=("--code=$CODE")
           fi
+          case "$OFFER" in
+            Auto|"") ;;
+            "Remove label") args+=("--label=base") ;;
+            *) args+=("--label=$OFFER") ;;
+          esac
           mk offer azure-update plan \
             --app "$APP" \
             --catalog /tmp/opencode/offer-run/catalog.json \

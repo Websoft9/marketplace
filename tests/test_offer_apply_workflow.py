@@ -24,7 +24,7 @@ class ApplyWorkflowInputTests(unittest.TestCase):
         self.assertIn('description: "appid, e.g. odoo"', inputs)
         self.assertIn('description: "cloud"', inputs)
         self.assertIn('description: "Offer code (required for drafts)"', inputs)
-        self.assertIn('description: "Label: force only for the specified code"', inputs)
+        self.assertIn('description: "Label: force a variant; Azure supports Auto, Remove label and Multisite"', inputs)
         mode = inputs.split("      update_type:\n", 1)[1].split("      product_code:", 1)[0]
         self.assertIn("type: choice", mode)
         self.assertIn("default: Product information", mode)
@@ -235,13 +235,42 @@ class ApplyWorkflowInputTests(unittest.TestCase):
         self.assertNotIn("contents: write", self.text)
         self.assertIn("if: always() && inputs.cloud == 'azure-vmlab'", self.text)
 
-    def test_azure_non_auto_label_is_rejected_before_cloud_access(self):
+    def test_azure_accepts_non_os_labels_and_rejects_os_labels_before_cloud_access(self):
         script = self.step_script("Validate workflow inputs")
-        for label, expected in (("Auto", 0), ("Ubuntu", 1), ("Remove label", 1)):
+        for mode, label, code, expected in (
+                ("Product information", "Auto", "test1234", 0),
+                ("Product information", "Remove label", "test1234", 0),
+                ("Product information", "Multisite", "test1234", 0),
+                ("Product information", "Multisite", "", 0),
+                ("Product information", "Remove label", "", 0),
+                ("Product information", "Ubuntu", "test1234", 1),
+                ("Product information", "Debian", "test1234", 1),
+                ("Asset", "Multisite", "test1234", 0),
+                ("Asset", "Ubuntu", "test1234", 1)):
             result = subprocess.run(["bash", "-e", "-c", script], text=True, capture_output=True,
-                                    env=dict(os.environ, CLOUD="azure-vmlab", OFFER=label, CODE="test1234",
-                                             UPDATE_TYPE="Product information"), timeout=5)
+                                    env=dict(os.environ, CLOUD="azure-vmlab", OFFER=label, CODE=code,
+                                             UPDATE_TYPE=mode), timeout=5)
             self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+            if expected:
+                self.assertIn("operating-system labels", result.stdout)
+
+    def test_azure_plan_step_forwards_labels_without_requiring_a_code(self):
+        block = self.text.split("      - name: Plan existing Azure VMLab offer updates\n", 1)[1]
+        prefix = block.split("run: |\n", 1)[1].split("          mk offer azure-update plan", 1)[0]
+        script = textwrap.dedent(prefix) + '\nfor arg in "${args[@]}"; do printf "%s\\n" "$arg"; done\n'
+        for label, code, expected in (
+            ("Auto", "", []),
+            ("Auto", "test1234", ["--code=test1234"]),
+            ("Remove label", "test1234", ["--code=test1234", "--label=base"]),
+            ("Remove label", "", ["--label=base"]),
+            ("Multisite", "test1234", ["--code=test1234", "--label=Multisite"]),
+            ("Multisite", "", ["--label=Multisite"]),
+        ):
+            with self.subTest(label=label, code=code):
+                result = subprocess.run(["bash", "-c", script], text=True, capture_output=True,
+                                        env=dict(os.environ, OFFER=label, CODE=code), timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), expected)
 
     def test_azure_status_workflow_reads_selected_receipt_not_state_branch(self):
         text = WORKFLOW.with_name("azure-offer-status.yml").read_text()
