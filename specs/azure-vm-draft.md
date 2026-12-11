@@ -45,12 +45,21 @@ branding (for example Document DB); aliases and body retain MongoDB.
 distinct non-commercial display versions. `latest`, enterprise and standalone
 `ee` builds are excluded; app versions retain at most two dotted components
 and duplicates collapse. Single-version apps show the first eligible release
-without advertising selection. Related apps and use cases use explicit join
-filters and empty lists do not leave dangling separators.
+without advertising selection. Bundled components and use cases use explicit
+join filters and empty lists do not leave dangling separators.
 The adapter maps published catalog fields `hasEnterprise`, `useCases` and
 `relatedAppsCollection.items[].trademark` to canonical `hasenterprise`,
 `usecases` and `relatedApps` when the canonical fields are absent. Explicit
 canonical values take precedence. Empty text-only sections are omitted.
+
+Component copy renders `catalog.BundledComponents`, the factual data pulled from
+the Contentful `component` field, and never `relatedApps`: `relatedApps` is an
+external requires/complement relationship and is not evidence that the image
+contains the application. Nginx and Docker Compose stay in the plan sentence and
+the renderer drops self-references plus those runtime names from
+`BundledComponents`, so the list never repeats them. An empty list renders only
+the guide pointer in the long description and no component clause in the plan
+description.
 
 `create --versions <URL-or-file>` defaults to the shared version source. The
 `websoft9` entry supplies the Console release, preserving its complete patch
@@ -119,6 +128,13 @@ two-component application display version as the search summary and short
 description, so all three customer-facing fields agree. The compact search
 summary fallback keeps that version instead of dropping it when the primary
 sentence is too long.
+
+The plan description describes the plan, not the offer: it names the image
+contents and the operating model, keeps the plan's own display version so
+version plans are distinguishable, and leaves the OS, software price and trial
+to fields Partner Center renders itself. Because Partner Center expects plan
+copy to explain what differs between plans, rendering fails when two plans
+would share identical `summary` or `description` text.
 
 Sources: the VM Offer listing page fixes Name at 200 characters or fewer and
 forbids emojis; the `2026-11-01` listing schema enforces only `title` ≤ 200 and

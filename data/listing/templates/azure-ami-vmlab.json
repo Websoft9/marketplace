@@ -65,7 +65,7 @@
       "name": "{branding.titleTrademark}{versions.choice}{editions.labelSpaced} on {os.display}",
       "summary": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure infrastructure. Operate over SSH with native Docker commands, or through the optional Websoft9 Console.",
       "summaryFallback": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure. Manage it over SSH or from the optional Websoft9 Console.",
-      "description": "{os.display}. {catalog.trademark}{editions.labelSpaced}{versions.included} with {catalog.relatedApps | join: ', ', ', '}Nginx and Docker Compose. Commercial editions and managed databases are not included. Software price: USD {planConfiguration.pricing.corePricing.pricePerCore} per vCPU hour. Software trial: {planConfiguration.trial.value} {planConfiguration.trial.type}."
+      "description": "Virtual machine image with {catalog.trademark}{versions.included}{editions.labelSpaced}, {catalog.BundledComponents | join: ', ', ', '}Nginx and Docker Compose. Operate it over SSH with the native Docker CLI, or through the optional Websoft9 Console."
     }
   },
   "listingCopy": {
@@ -86,7 +86,7 @@
         "heading": "What is included",
         "items": [
           "{catalog.trademark}{editions.labelSpaced}{versions.included}, from the upstream release.",
-          "{catalog.relatedApps ? 'Related components: ' : 'See the application guide for component details.'}{catalog.relatedApps | join: ', '}",
+          "{catalog.BundledComponents ? 'Bundled components: ' : 'See the application guide for bundled component details.'}{catalog.BundledComponents | join: ', '}",
           "Nginx, Docker Engine and Docker Compose.",
           "Websoft9 Console for lifecycle operations — optional."
         ]
@@ -123,7 +123,7 @@
       {
         "heading": "Security",
         "items": [
-          "Runs as a single-tenant VM in your subscription; no shared hosts or databases.",
+          "Runs in your own Azure subscription; the application instance and its data are not shared with other customers.",
           "Exposed ports 80/443, 9000 for console (optional); the database port is not internet-facing.",
           "You create the {catalog.trademark} administrator on first launch; SSH is key-based and root login is disabled.",
           "Your data, backups and logs stay in your subscription; Azure disk encryption, NSG and RBAC apply as usual."
@@ -154,8 +154,8 @@
   "reviewNotes": [
     "azure-update and azure-draft complete read shared contacts, CSP metadata and previewAudiences from vendor.json vendors[id=vmlab].azureConfiguration, selected by vendorId, never from reference offers at runtime. Both daily update adapters use exact source-slot mappings from config/azure-plan-mappings.json or stable IDs, never create/delete plans, and report missing/surplus/unmapped plans while continuing valid offer updates. Existing plan markets and an existing marketplace category selection are preserved; template categories fill only a blank selection. The official config/azure-markets.json catalog minus excludedMarkets remains the reviewed policy for explicit initial pricing/structure work.",
     "Copy follows the finalized list-sample.md. Production readiness, monthly rebuilds, five-business-day security fixes, HTTPS setup, backups, rollback, database isolation, SSH configuration and free 24/7 support require per-image and service verification before publication; draft copy is not verification.",
-    "The configured OS release, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Related catalog apps are not proof of bundled components. Verify database support, initialization behavior, volume names and Console independence for each app; not all software uses a database or a volume named {catalog.id}_data.",
-    "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. Selected explicit non-commercial versions, excluding latest, occupy stable source-order slots standard, release-2, release-3. Version tags are never rejected for shape: leading v and non-meaningful suffixes are removed, and colliding labels keep the original tag or full version so plan names stay distinct. complete creates exactly one overview per selected version only when no plans exist; updates retain existing IDs through exact mapping. Copy-only update leaves technical configuration unchanged; SSH text does not establish port 22 access.",
+    "The configured OS release, Gen2 and Trusted Launch are authored plan baselines, not verified image facts. Plan and long-description component lists render catalog.BundledComponents, the factual Contentful component data; relatedApps never renders as bundled content. Nginx and Docker Compose stay in the template, and the renderer drops self-references and those runtime names from BundledComponents. Verify bundled components, database support, initialization behavior, volume names and Console independence for each image; not all software uses a database or a volume named {catalog.id}_data.",
+    "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. Selected explicit non-commercial versions, excluding latest, occupy stable source-order slots standard, release-2, release-3. Version tags are never rejected for shape: leading v and non-meaningful suffixes are removed, and colliding labels keep the original tag or full version so plan names stay distinct. Each plan description carries its own version, because Partner Center expects plan copy to show what differs between plans; rendering fails when two plans would share identical summary or description text. complete creates exactly one overview per selected version only when no plans exist; updates retain existing IDs through exact mapping. Copy-only update leaves technical configuration unchanged; SSH text does not establish port 22 access.",
     "Application versions and the Websoft9 release come from the configured version source, never from a hardcoded Odoo example. Version availability and multiVersion curation are not proof of inclusion in a VM image.",
     "Edition labels, title branding and multi-version curation reuse app-special-cases.json. Alias and body copy keep the catalog trademark; only the public title uses branding.titleTrademark.",
     "Initial draft creation includes copy only. The separate complete command can add standard legal terms, explicitly authorized reference contacts and preview audience, logos and plan overview. draftSetup.categories fills only a draft with no existing marketplace category selection; an existing selection is preserved and a malformed one stops the run. Images, versions and prices remain separate.",

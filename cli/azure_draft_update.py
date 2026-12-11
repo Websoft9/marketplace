@@ -128,6 +128,13 @@ def render_plans(item, values, template_path=draft.TEMPLATE):
             raise ValueError("each plan name must contain its application display version")
         result.append({"id": plan_mapping.slot_id(index), "version": version,
                        "displayVersion": display, **text})
+    # Partner Center expects plan copy to explain what differs between plans.
+    # Version plans are otherwise identical, so the version must stay in the
+    # rendered text instead of collapsing into duplicate review copy.
+    for field in ("description", "summary"):
+        rendered = [plan[field] for plan in result]
+        if len(set(rendered)) != len(rendered):
+            raise ValueError(f"plans with different versions require distinct {field} text")
     return result
 
 

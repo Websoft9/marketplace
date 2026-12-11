@@ -107,14 +107,14 @@ class AzureDraftTests(unittest.TestCase):
 
     def test_odoo_edition_multiversion_and_platform_release(self):
         item = {**ITEM, "id": "odoo", "trademark": "Odoo", "hasenterprise": True,
-                "usecases": ["Enterprise Operation", "Sales management"], "relatedApps": ["PostgreSQL"]}
+                "usecases": ["Enterprise Operation", "Sales management"], "BundledComponents": ["PostgreSQL"]}
         payload = service.build(item, "odoo1234", version_options=["latest", "19", "18", "17", "16", "15", "19-enterprise"],
                                 websoft9_version="2.2.8")
         listing = payload["resources"][1]
         self.assertEqual(payload["resources"][0]["alias"], "Odoo with Websoft9")
         self.assertIn("Odoo Community Edition 19/18/17/16/15 for selection", listing["description"])
         self.assertIn("Enterprise Operation, Sales management.", listing["description"])
-        self.assertIn("Related components: PostgreSQL", listing["description"])
+        self.assertIn("Bundled components: PostgreSQL", listing["description"])
         self.assertIn("Odoo 19, 18, 17, 16, or 15 Community Edition", listing["shortDescription"])
         self.assertNotIn("Websoft9 2.2.8", listing["description"])
         self.assertNotIn("19-enterprise", listing["description"])
@@ -172,16 +172,30 @@ class AzureDraftTests(unittest.TestCase):
 
     def test_published_catalog_names_and_canonical_precedence(self):
         item = {**ITEM, "hasEnterprise": True, "useCases": ["Automation"],
-                "relatedAppsCollection": {"items": [{"key": "postgresql", "trademark": "PostgreSQL"}]}}
+                "BundledComponents": ["PostgreSQL"]}
         listing = service.build(item, "test1234")["resources"][1]
         self.assertIn("Activepieces Community Edition", listing["description"])
-        self.assertIn("Related components: PostgreSQL", listing["description"])
-        canonical = {**item, "hasenterprise": False, "relatedApps": [], "usecases": []}
+        self.assertIn("Bundled components: PostgreSQL", listing["description"])
+        canonical = {**item, "hasenterprise": False, "relatedApps": [], "usecases": [],
+                     "BundledComponents": []}
         description = service.build(canonical, "test1234")["resources"][1]["description"]
         self.assertNotIn("Community Edition", description)
         self.assertNotIn("PostgreSQL", description)
         self.assertNotIn("<p><b>Use cases</b></p>", description)
         self.assertNotIn("<p>.</p>", description)
+
+    def test_bundled_components_are_facts_and_related_apps_never_render(self):
+        item = {**ITEM, "BundledComponents": ["PostgreSQL", "Nginx", "Docker", "PostgreSQL",
+                                              "Activepieces"], "relatedApps": ["Dify"]}
+        description = service.build(item, "test1234")["resources"][1]["description"]
+        self.assertIn("<li>Bundled components: PostgreSQL</li>", description)
+        self.assertNotIn("Dify", description)
+        self.assertNotIn("PostgreSQL, PostgreSQL", description)
+        empty = service.build({**ITEM, "BundledComponents": []}, "test1234")["resources"][1]["description"]
+        self.assertIn("See the application guide for bundled component details.", empty)
+        self.assertNotIn("Bundled components:", empty)
+        with self.assertRaisesRegex(ValueError, "BundledComponents"):
+            service.build({**ITEM, "BundledComponents": "PostgreSQL"}, "test1234")
 
     def test_listing_field_contract(self):
         for field, maximum in (("title", 200), ("searchResultSummary", 150),

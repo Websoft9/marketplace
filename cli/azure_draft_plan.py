@@ -173,11 +173,12 @@ def build(tree, csp_contact, csp_url, settings):
     core = settings["pricing"].get("corePricing", {})
     if core.get("priceInputOption") != "perCore":
         raise ValueError("template pricing copy currently requires perCore pricing")
+    # Pricing and trial are structured plan fields that Partner Center renders
+    # itself; keep the long description free of numeric copy.
     rows[0]["description"] = rows[0]["description"].replace(
         "This draft does not set a software price or include an upstream commercial subscription.",
-        f"Software is billed at USD {core['pricePerCore']} per vCPU per hour. "
-        f"Software trial: {settings['trial']['value']} {settings['trial']['type']}. "
-        "An upstream commercial subscription is not included.")
+        "Software pricing and trials are configured on the plan; "
+        "an upstream commercial subscription is not included.")
     rows[1].update({k: copy.deepcopy(settings[k]) for k in ("pricing", "trial", "softwareReservation")})
     rows[2].update({k: copy.deepcopy(settings[k]) for k in ("operatingSystem", "recommendedVmSizes", "openPorts", "vmProperties")})
     rows[2]["skus"] = [{"imageType": settings["imageType"], "skuId": "standard", "securityType": settings["securityType"]}]

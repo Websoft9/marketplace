@@ -129,7 +129,7 @@ class AzureDraftUpdateTests(unittest.TestCase):
         self.assertEqual([row["id"] for row in first], ["standard", "release-2", "release-3"])
         self.assertEqual([row["id"] for row in first], [row["id"] for row in second])
 
-    def test_os_release_is_rendered_from_template_data_in_both_plan_fields(self):
+    def test_os_release_is_rendered_in_the_plan_name_only(self):
         template = json.loads(draft.TEMPLATE.read_text())
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "template.json"
@@ -139,7 +139,7 @@ class AzureDraftUpdateTests(unittest.TestCase):
                 rendered = service.render_plans(ITEM, ["0.92.3"], template_path=path)[0]
                 display = f"Ubuntu {release} LTS"
                 self.assertIn(display, rendered["name"])
-                self.assertTrue(rendered["description"].startswith(display))
+                self.assertNotIn(display, rendered["description"])
                 self.assertNotIn("{os.", rendered["name"] + rendered["description"])
             template["planConfiguration"]["operatingSystem"]["type"] = "debian"
             template["os"] = {"version": "13", "suffix": ""}
@@ -147,6 +147,22 @@ class AzureDraftUpdateTests(unittest.TestCase):
             rendered = service.render_plans(ITEM, ["0.92.3"], template_path=path)[0]
             self.assertIn("Debian 13", rendered["name"])
             self.assertNotIn("Ubuntu", rendered["name"])
+
+    def test_plan_descriptions_render_bundled_components_and_differ_by_version(self):
+        item = {**ITEM, "BundledComponents": ["PostgreSQL", "Nginx", "Docker"]}
+        result = service.render_plans(item, ["1.2.3", "1.1.0"])
+        self.assertIn("Activepieces 1.2, PostgreSQL, Nginx and Docker Compose", result[0]["description"])
+        self.assertNotIn("Nginx, Nginx", result[0]["description"])
+        self.assertNotEqual(result[0]["description"], result[1]["description"])
+
+    def test_duplicate_plan_copy_is_rejected(self):
+        template = json.loads(draft.TEMPLATE.read_text())
+        template["draftSetup"]["plan"]["description"] = "One fixed description."
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "template.json"
+            path.write_text(json.dumps(template))
+            with self.assertRaisesRegex(ValueError, "distinct description"):
+                service.render_plans(ITEM, ["1.2.3", "1.1.0"], template_path=path)
 
     def test_os_release_cannot_be_guessed_from_version_examples(self):
         template = json.loads(draft.TEMPLATE.read_text())

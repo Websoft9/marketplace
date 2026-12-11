@@ -130,8 +130,10 @@ class AzureDraftPlanTests(unittest.TestCase):
         with mock.patch.object(service, "read_json", return_value=template):
             payload = service.build(self.tree, CONTACT, "https://example.com/partners", settings)
             service.validate(payload, PRODUCT, PLAN)
-            self.assertIn("USD 0.031", payload["resources"][0]["description"])
-            self.assertIn("2 month", payload["resources"][0]["description"])
+            description = payload["resources"][0]["description"]
+            self.assertIn("Software pricing and trials are configured on the plan", description)
+            self.assertNotIn("USD", description)
+            self.assertNotIn("2 month", description)
             self.assertEqual(payload["resources"][2]["recommendedVmSizes"], ["d2s-standard-v5"])
 
     def test_technical_sizes_order_ports_and_safety_exceptions(self):
@@ -153,7 +155,7 @@ class AzureDraftPlanTests(unittest.TestCase):
             self.assertEqual(self.payload["resources"][0][field], expected[field])
         self.assertIn("does not set a software price", expected["description"])
         self.assertNotIn("does not set a software price", self.payload["resources"][0]["description"])
-        self.assertIn("USD 0.027", self.payload["resources"][0]["description"])
+        self.assertNotIn("USD", self.payload["resources"][0]["description"])
         self.assertIn("image version must be supplied", self.payload["resources"][3]["description"])
 
     def test_rejects_unauthorized_rate_or_fields(self):

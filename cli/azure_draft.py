@@ -43,6 +43,9 @@ PLAN_FIELDS = {
     "summary": {"max": 150},
     "description": {"max": None},
 }
+# Bundled components are rendered as facts, but the shared plan sentence already
+# names these runtime pieces and never repeats the application itself.
+TEMPLATE_COMPONENTS = {"nginx", "docker", "docker engine", "docker compose"}
 # The renderer emits bold headings and these block tags. Azure also supports i/br, but
 # authored copy stays inside the rendered set so unsupported markup is caught
 # locally instead of reaching the page as literal text.
@@ -162,6 +165,21 @@ def template_context(item: dict, vendor_path: Path = DATA / "vendor.json",
             catalog[field] = []
         if not isinstance(catalog[field], list) or any(not isinstance(value, str) for value in catalog[field]):
             raise ValueError(f"catalog.{field} must be a text array")
+    if "BundledComponents" not in catalog and "bundledComponents" in catalog:
+        catalog["BundledComponents"] = catalog["bundledComponents"]
+    if catalog.get("BundledComponents") is None:
+        catalog["BundledComponents"] = []
+    bundled = catalog["BundledComponents"]
+    if not isinstance(bundled, list) or any(not isinstance(value, str) for value in bundled):
+        raise ValueError("catalog.BundledComponents must be a text array")
+    trademark = catalog["trademark"].strip().casefold()
+    # Facts only: the plan sentence names Nginx and Docker Compose itself and
+    # never repeats the application, so keep those out of the rendered list.
+    catalog["BundledComponents"] = list(dict.fromkeys(
+        value.strip() for value in bundled
+        if value.strip() and value.strip().casefold() != trademark
+        and value.strip().casefold() not in TEMPLATE_COMPONENTS
+    ))
     special_cases = load_special_cases(special_cases_path)
     options = [str(value).strip() for value in (version_options or [])
                if str(value).strip() and str(value).strip().casefold() != "latest" and is_community_version(value)]

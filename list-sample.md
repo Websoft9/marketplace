@@ -51,7 +51,7 @@ The image is kept current, and your data stays with you.
 
 ### Security
 
-- Runs as a single-tenant VM in your subscription; no shared hosts or databases.
+- Runs in your own Azure subscription; the application instance and its data are not shared with other customers.
 - Exposed ports 80/443, 9000 for console (optional); the database port is not internet-facing.
 - You create the Odoo administrator on first launch; SSH is key-based and root login is disabled.
 - Your data, backups and logs stay in your subscription; Azure disk encryption, NSG and RBAC apply as usual.
@@ -82,4 +82,4 @@ Odoo 20 Community on Azure infrastructure. Operate over SSH with native Docker c
 
 ### Plan description
 
-Ubuntu 26.04 LTS (Gen2, Trusted Launch). Odoo 20 Community Edition with PostgreSQL, Nginx and Docker Compose. Ports 80/443 for the application, 22 for SSH, 9000 for the optional Console. Odoo Enterprise modules and managed databases are not included. Billed per vCPU hour after a one-month trial.
+Virtual machine image with Odoo 20 Community Edition, PostgreSQL, Nginx and Docker Compose. Operate it over SSH with the native Docker CLI, or through the optional Websoft9 Console.
