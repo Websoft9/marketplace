@@ -45,6 +45,9 @@ def fixture():
 class AzureOfferUpdateTests(unittest.TestCase):
     def setUp(self):
         self.tree = fixture()
+        policy = mock.patch.object(draft, "multi_version_enabled", return_value=True)
+        policy.start()
+        self.addCleanup(policy.stop)
         environment = mock.patch.dict("os.environ", {"GITHUB_ACTIONS": "false"})
         environment.start()
         self.addCleanup(environment.stop)
@@ -54,6 +57,12 @@ class AzureOfferUpdateTests(unittest.TestCase):
 
     def build(self, state="draft", mode="Product information", tree=None, values=VERSIONS):
         return service.build(tree or self.tree, state, "test1234", ITEM, values, mode, CONTACTS, AUDIENCE, ["us", "gb"], LEAD_CONNECTION)
+
+    def test_single_version_policy_uses_the_highest_published_release(self):
+        with mock.patch.object(draft, "multi_version_enabled", return_value=False):
+            payload, suggestions = self.build("published", values=["3.9", "3.10"])
+        self.assertEqual([row["version"] for row in suggestions], ["3.10"])
+        self.assertIn("3.10", payload["resources"][0]["shortDescription"])
 
     def test_published_without_plan_evidence_keeps_offer_only_scope(self):
         payload, suggestions = self.build("published")
@@ -788,6 +797,32 @@ class AzureOfferUpdateTests(unittest.TestCase):
             self.assertEqual(prepare.call_args.kwargs["multi_offers"], ["", "Multisite"])
             offers.assert_called_once_with("activepieces")
 
+    def test_cli_apply_drift_rebuild_uses_the_reviewed_label(self):
+        with mock.patch.object(service, "resolve", return_value=["test1234"]), \
+             mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+             mock.patch.object(service, "template_config", return_value=(CONTACTS, AUDIENCE, ["us"])), \
+             mock.patch.object(setup, "validate_current_schemas"):
+            plan, payloads = service.prepare(ITEM, VERSIONS, IDENTITIES, "Product information", "token",
+                                             "test1234", label="Multisite", multi_offers=["", "Multisite"])
+        fresh = copy.deepcopy(plan)
+        fresh["targets"][0]["snapshotHash"] = "changed"
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(commands, "ROOT", Path(tmp)), \
+             mock.patch.object(commands, "sources", return_value=(ITEM, VERSIONS, IDENTITIES)), \
+             mock.patch.object(commands, "declared_multi_offers", return_value=["", "Multisite"]), \
+             mock.patch.object(service.azure, "_access_token", return_value="secret-token"), \
+             mock.patch.object(service, "prepare", return_value=(fresh, payloads)), \
+             mock.patch.object(service, "target", return_value=(self.tree, "published", "test1234", {})), \
+             mock.patch.object(service, "prepare_offer", return_value=(plan["targets"][0], payloads[0])) as rebuild, \
+             mock.patch.object(draft, "_post_validated", return_value={"jobId": JOB}) as post:
+            path, output = Path(tmp) / "plan.json", Path(tmp) / "receipt.json"
+            path.write_text(json.dumps(plan))
+            result = CliRunner().invoke(cli, ["offer", "azure-update", "apply", "--app", "activepieces", "--catalog", "unused",
+                                             "--plan", str(path), "--approve-plan-hash", plan["planHash"],
+                                             "--output", str(output)])
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertEqual(rebuild.call_args.kwargs["label"], "Multisite")
+            post.assert_called_once_with(payloads[0], "secret-token")
+
     def test_cli_draft_snapshot_drift_does_not_block_overwrite(self):
         plan, payloads = self.prepared()
         fresh = copy.deepcopy(plan)
@@ -1051,6 +1086,8 @@ class AzureOfferUpdateTests(unittest.TestCase):
                 self.assertNotEqual(result.exit_code, 0)
                 receipt = json.loads(output.read_text())
                 self.assertEqual(receipt["status"], "PARTIAL" if failure == "recheck" else "OUTCOME_UNKNOWN")
+                if failure == "recheck":
+                    self.assertEqual(receipt["failureCode"], "recheck-failed")
                 self.assertEqual(receipt["targets"][0]["jobId"], JOB)
                 self.assertEqual(post.call_count, 1 if failure == "recheck" else 2)
                 for secret in ("private backend error", "secret-token", CONTACT["email"]):

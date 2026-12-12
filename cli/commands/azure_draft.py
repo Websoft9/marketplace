@@ -85,7 +85,7 @@ def create_command(app, offer_id, catalog, versions, websoft9_version, submit):
             platform_version = websoft9_version
         payload = azure_draft.build(
             by_id[app], offer_id,
-            version_options=azure_draft_update.explicit_versions(version_map.get(app, [])),
+            version_options=azure_draft_update.plan_versions(by_id[app], version_map.get(app, [])),
             websoft9_version=platform_version)
         path = ROOT / "data" / ".work" / "azure-vmlab" / f"{offer_id}-draft.json"
         receipt_path = path.with_name(f"{offer_id}-receipt.json")

@@ -125,6 +125,20 @@ class AzureDraftTests(unittest.TestCase):
                         "Data & update control", "Security", "Free 24/7 support", "Trademark statement"):
             self.assertIn(f"<p><b>{html.escape(heading)}</b></p>", listing["description"])
 
+    def test_kafka_multiversion_copy_matches_the_plan_versions(self):
+        item = {**ITEM, "id": "kafka", "trademark": "Kafka", "hasenterprise": False}
+        listing = service.build(
+            item, "kafka123", version_options=["4.4.0", "4.3.2", "4.2.2", "4.1.0", "4.0.1"]
+        )["resources"][1]
+        self.assertIn("Kafka 4.4/4.3/4.2/4.1/4.0 for selection", listing["description"])
+        self.assertIn("Kafka 4.4/4.3/4.2/4.1/4.0 for selection", listing["searchResultSummary"])
+        self.assertIn("Kafka 4.4, 4.3, 4.2, 4.1, or 4.0", listing["shortDescription"])
+        for field in ("searchResultSummary", "shortDescription"):
+            self.assertNotIn("4.4.0", listing[field])
+            self.assertNotIn("4.3.2", listing[field])
+        self.assertLessEqual(len(listing["searchResultSummary"]), 150)
+        self.assertLessEqual(len(listing["shortDescription"]), 256)
+
     def test_search_summary_and_short_description_share_display_version(self):
         item = {**ITEM, "hasEnterprise": True}
         listing = service.build(item, "test1234", version_options=["0.92.3"])["resources"][1]

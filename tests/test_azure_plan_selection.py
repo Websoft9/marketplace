@@ -53,6 +53,11 @@ def tree_with_plans(*specifications):
 
 
 class AzurePlanSelectionTests(unittest.TestCase):
+    def setUp(self):
+        policy = mock.patch.object(service.draft, "multi_version_enabled", return_value=True)
+        policy.start()
+        self.addCleanup(policy.stop)
+
     def select(self, tree, versions=("19.0",), item=ITEM):
         return selection.select(tree, item, service.updates.render_plans(item, versions))
 

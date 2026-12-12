@@ -32,7 +32,7 @@ application id:
     "mongodb": { "multiVersion": true, "editionLabel": "Community Server", "titleTrademark": "Document DB" },
     "redis": { "multiVersion": true, "editionLabel": "Open Source" },
     "graylog": { "editionLabel": "Open" },
-    "haproxy": { "multiOffers": ["Ubuntu", "Debian"] },
+    "haproxy": { "multiVersion": true, "multiOffers": ["Ubuntu", "Debian"] },
     "wordpress": { "multiOffers": ["", "Multisite"] },
     "chroma": { "consoleExample": "Open WebUI" }
   }
@@ -47,7 +47,7 @@ Supported slots (all optional):
 | `pricingLead` | string | First sentence of the "What you pay for" section | `<trademark> <editionLabel>` when a label exists, otherwise `No separate license fee is charged for the application.` |
 | `titleTrademark` | string | Brand name used in `ProductTitle` when the AWS title cannot use `catalog.trademark`; other fields keep the catalog value | `catalog.trademark` |
 | `consoleExample` | string | One application the Console app store verifiably offers for this image, appended to the included-apps bullet as `, such as <name>` | no example; the bullet still states the app-store capability |
-| `multiVersion` | boolean | Advertise version selection when the versions source has two or more values | `false` |
+| `multiVersion` | boolean | Require multiple Azure version plans and advertise version selection when the versions source has two or more values | `false` |
 | `multiOffers` | string[] | Offer variants published for this application. Each entry is an OS family (`Ubuntu`, `Debian`), a non-OS label (`Multisite`), a combination (`Ubuntu; Multisite`), or the empty string for the base offer with no extra label. Use `[""]` for a base-only application and `["", "Multisite"]` when both a base and a labeled offer exist. | no declared variant set; the resolver may still discover variants from the listing |
 
 Only applications with `multiOffers` support an explicit `--offer` selection,
@@ -63,8 +63,19 @@ in `multiOffers`; offer variants still use the family name only.
 Do not add per-application slots that duplicate catalog facts. Add a slot only
 when the shared template or version source cannot express the difference.
 
-`multiVersion` is a curation flag, not a derived fact: adding a version to
-`apps-verson.json` must not silently change published wording.
+`multiVersion` is the single gate for multiple Azure version plans and for
+multi-version copy. It is a curation flag, not a derived fact: adding a version to
+`apps-verson.json` must not silently change published wording or the number of
+plans. Without it an application has exactly one version plan and advertises one
+version. With it, every eligible version becomes a plan and is advertised.
+Application versions and OS variants are independent axes and are never
+cross-combined. OS-variant plans (`Ubuntu`, `Debian`, and legacy OS-named IDs)
+are structure, not application versions, and do not require this flag. They are
+only allowed for single-version applications. A multi-version application uses
+one OS per offer; its version plans must not multiply by OS. Existing offers that
+already manage more than one version slot (`standard`, `release-2`, … or an
+authored mapping) must set the flag or be reduced to one version plan before an
+update; the update adapters reject the mismatch.
 
 ## Rendering contract
 
@@ -97,9 +108,11 @@ trademark. `versions.included` adds a single eligible release or the curated
 multi-version selection suffix to its HTML description. Console releases keep
 their complete patch version and are separate from application version choices.
 
-`multiVersion` is read directly by `render()`; it only enables the
-multi-version `{versions.choice}` wording and the `... for selection` suffix
-when the versions source provides at least two values. Values that name a commercial edition
+`multiVersion` is read directly by `render()`; it enables the multi-version
+`{versions.choice}` wording and the `... for selection` suffix when the versions
+source provides at least two values. The Azure update adapters apply the same
+flag before plan generation through `plan_versions()`, so copy and plans use the
+same eligible set. Values that name a commercial edition
 (`enterprise` or a standalone `ee` token, such as `5.26-enterprise` or
 `5.26-ee`) are excluded before this count because the offer provides the
 open-source edition.

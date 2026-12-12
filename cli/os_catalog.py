@@ -95,6 +95,20 @@ def alias_maps(catalog):
     return tuple(display), display
 
 
+def families(value: str) -> set[str]:
+    """Return declared OS family IDs mentioned in one plan name, SKU or text."""
+    text = normalize_name(value)
+    found = set()
+    for family in CATALOG["families"]:
+        for alias in family["aliases"]:
+            parts = re.split(r"[\s_-]+", normalize_name(alias))
+            expression = r"[\s_-]*".join(map(re.escape, parts)) + r"(?![a-z])"
+            if re.search(expression, text):
+                found.add(family["id"])
+                break
+    return found
+
+
 # Like marketplace.json, read and validate once per CLI process. Bad or missing
 # configuration fails closed; never silently revert to a second hardcoded list.
 CATALOG = load_catalog()

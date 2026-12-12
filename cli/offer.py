@@ -190,12 +190,18 @@ def version_choices(options: list[str]) -> str:
     return ", ".join(values[:-1]) + f", or {values[-1]}"
 
 
+def multi_version_enabled(app_id: str, special_cases: dict | None = None) -> bool:
+    """Return whether the application is curated for multiple versions and plans."""
+    cases = special_cases if special_cases is not None else load_special_cases()
+    return bool((cases.get(app_id) or {}).get("multiVersion"))
+
+
 def version_values(app_id: str, version: str, version_options: list[str] | None, special_cases: dict) -> dict:
     """Shared AWS/Azure display rules; version availability is not image evidence."""
     options = [str(item).strip() for item in (version_options or [])]
     options = list(dict.fromkeys(display_version(item) for item in options
                                 if item and item.casefold() != "latest" and is_community_version(item)))
-    multi = bool((special_cases.get(app_id) or {}).get("multiVersion")) and len(options) >= 2
+    multi = multi_version_enabled(app_id, special_cases) and len(options) >= 2
     displayed = display_version(version) if version else ""
     choices = version_choices(options)
     choice = f" {choices}" if multi else (f" {displayed}" if displayed else "")

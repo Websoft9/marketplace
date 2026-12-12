@@ -157,6 +157,10 @@ the selected version used by `{versions.version}`.
 `data/listing/app-special-cases.json` marks applications with `multiVersion: true`.
 For those ids, when the versions source provides two or more values, the "What
 is included?" section appends `<v1>/<v2>/... for selection` after the trademark.
+The same flag gates Azure plan count: without it an app has one plan and advertises
+one version; with it every eligible version becomes a plan and is advertised.
+Application versions and OS variants never multiply: multi-version plans use one
+OS per offer, while OS-variant plans are only for single-version applications.
 The literal `latest` value is ignored, and single-value apps keep the existing
 wording. Commercial builds are also ignored: a version containing `enterprise`
 or a standalone `ee` token (for example `5.26-enterprise` or `5.26-ee`) never

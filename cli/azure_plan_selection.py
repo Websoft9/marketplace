@@ -51,13 +51,7 @@ def kind(row):
 
 def contains_os(value):
     """Recognize full OS names in SKU slugs, including ubuntu22 / windows-server2022."""
-    for family in os_catalog.CATALOG["families"]:
-        for name in {family["id"], *family["aliases"]}:
-            parts = re.split(r"[\s_-]+", name)
-            expression = r"[\s_-]*".join(map(re.escape, parts)) + r"(?![a-z])"
-            if re.search(expression, value, re.IGNORECASE):
-                return True
-    return False
+    return bool(os_catalog.families(value))
 
 
 def created(row):

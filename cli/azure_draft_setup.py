@@ -166,7 +166,8 @@ def prepare(offer_id, token, timeout=60, *, item=None, values=None):
         raise ValueError("setup requires an explicit application matching the draft alias")
     contacts, audience, _ = azure_offer_update.template_config()
     setup = read_json(draft.TEMPLATE)["draftSetup"]
-    rendered_plans = azure_draft_update.render_plans(item, values or [])
+    values = azure_draft_update.plan_versions(item, values or [])
+    rendered_plans = azure_draft_update.render_plans(item, values)
     if not rendered_plans:
         raise ValueError("setup requires an explicit non-commercial application release")
     setup["plans"] = [{"id": rendered["id"], **{field: rendered[field] for field in draft.PLAN_FIELDS}}

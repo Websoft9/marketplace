@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from . import azure_draft as draft, azure_draft_plan as plans, azure_draft_setup as setup
 from .offer import digest, display_version, format_template
-from . import azure_plan_mapping as plan_mapping
+from . import azure_plan_mapping as plan_mapping, os_catalog
 
 
 class PreflightError(ValueError):
@@ -99,6 +99,75 @@ def explicit_versions(values):
     return result
 
 
+def plan_versions(item, values):
+    """Return the versions allowed to become plans and offer copy.
+
+    A single-version application has exactly one plan. ``multiVersion: true``
+    allows every explicit non-commercial release to become a plan and to appear
+    in the offer copy.
+    """
+    versions = explicit_versions(values)
+    return versions if draft.multi_version_enabled(item["id"]) else versions[:1]
+
+
+def require_plan_policy(item, structure, offer_id=None):
+    """Reject managed multi-version plans unless multiVersion is explicitly curated.
+
+    Legacy OS-variant plans are not version slots and remain outside this policy.
+    The check covers generated versions, stable slot IDs and authored slot mappings.
+    """
+    if draft.multi_version_enabled(item["id"]):
+        return
+    surplus = structure.get("surplusPlans", [])
+    managed = {entry for entry in surplus
+               if isinstance(entry, str) and plan_mapping.SLOT.fullmatch(entry)}
+    if offer_id:
+        config = plan_mapping.configuration()["offers"].get(offer_id)
+        if config and config["app"] == item["id"]:
+            managed.update(value for value in config["slots"].values() if value in surplus)
+    if structure.get("expectedPlanCount", 0) > 1 or managed:
+        target = f" offer {offer_id!r}" if offer_id else ""
+        detail = ", ".join(sorted(managed)) or "multiple generated versions"
+        raise ValueError(
+            f"{item['id']!r}{target} manages more than one version plan ({detail}) "
+            "without multiVersion: true in data/listing/app-special-cases.json. "
+            "Enable it or reduce the offer to one version plan before updating."
+        )
+
+
+def managed_plan_os_families(trees, plans, template_os):
+    """Collect OS families from the selected version plans and the template OS."""
+    values = [str(template_os)] if template_os else []
+    for plan in plans:
+        ref = plan.get("id")
+        values.append(str(plan.get("alias") or ""))
+        for tree in trees:
+            for row in tree.get("resources", []):
+                if row.get("plan") != ref:
+                    continue
+                if kind(row) == "plan-listing":
+                    values.append(str(row.get("name") or ""))
+                elif kind(row) == "virtual-machine-plan-technical-configuration":
+                    values.extend(str(sku.get("skuId") or "") for sku in row.get("skus", []))
+    families = set()
+    for value in values:
+        families.update(os_catalog.families(value))
+    return families
+
+
+def require_plan_os_axis(item, trees, plans, template_os):
+    """A multi-version application must not combine versions with OS variants."""
+    if not draft.multi_version_enabled(item["id"]):
+        return
+    families = managed_plan_os_families(trees, plans, template_os)
+    if len(families) > 1:
+        raise ValueError(
+            f"{item['id']!r} multi-version plans must use one OS; found "
+            f"{', '.join(sorted(families))}. OS variants are only allowed for "
+            "single-version applications."
+        )
+
+
 def render_plans(item, values, template_path=draft.TEMPLATE):
     versions = explicit_versions(values)
     # The display is the clean two-component version unless two distinct
@@ -181,14 +250,18 @@ def build(tree, item, values, offer_id, *, plan_report=None):
     if any(kind(row) == "submission" and row.get("target", {}).get("targetType") != "draft"
            for row in tree["resources"]):
         raise ValueError("update only supports never-published drafts")
-    generated = render_plans(item, values)
+    versions = plan_versions(item, values)
+    generated = render_plans(item, versions)
+    template_os = draft.read_json(draft.TEMPLATE)["planConfiguration"]["operatingSystem"]["type"]
     listing = setup.resource(tree, "listing", kind="azureVM", languageId="en-us")
-    authored = draft.build(item, offer_id, version_options=explicit_versions(values))["resources"][1]
+    authored = draft.build(item, offer_id, version_options=versions)["resources"][1]
     updated = clean(listing)
     updated.update({k: v for k, v in authored.items() if k not in {"$schema", "resourceName", "product"}})
     updated["$schema"] = draft.schema("listing")
     rows = [updated]
     assignments, structure = plan_mapping.match(tree, item["id"], generated, offer_id)
+    require_plan_policy(item, structure, offer_id)
+    require_plan_os_axis(item, [tree], [current for _, current in assignments], template_os)
     mapping = []
     for rendered, current in assignments:
         external_id = current["identity"]["externalId"]

@@ -14,8 +14,9 @@ from pathlib import Path
 from . import azure_market as azure
 from . import os_catalog
 from .offer import (DATA, SPECIAL_CASES, branding_values, console_values, edition_values,
-                    format_template, is_community_version, load_special_cases, read_json,
-                    select_vendor, split_offer_label, version_values)
+                    format_template, is_community_version, load_special_cases,
+                    multi_version_enabled, read_json, select_vendor, split_offer_label,
+                    version_values)
 
 TEMPLATE = DATA / "templates" / "azure-ami-vmlab.json"
 CATALOG_FALLBACKS = DATA / "azure-catalog-fallbacks.json"

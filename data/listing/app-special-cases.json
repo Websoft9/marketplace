@@ -28,6 +28,9 @@
     "influxdb": {
       "multiVersion": true
     },
+    "kafka": {
+      "multiVersion": true
+    },
     "milvus": {
       "editionLabel": "Standalone"
     },
@@ -38,6 +41,7 @@
       "editionLabel": "Classic"
     },
     "haproxy": {
+      "multiVersion": true,
       "multiOffers": ["Ubuntu", "Debian"]
     },
     "activemq": {

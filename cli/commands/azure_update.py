@@ -167,11 +167,15 @@ def apply_command(app, catalog, versions, product_catalog, update_type, plan_pat
                         # Draft drift is expected: rebuild over the latest resource
                         # IDs/preserved fields, rather than replaying stale data.
                         target_row, payload = service.prepare_offer(
-                            tree, state, reviewed["offerId"], item, values, update_type)
+                            tree, state, reviewed["offerId"], item, values, update_type,
+                            label=plan.get("label"))
                         service.validate_overwrite(reviewed, target_row)
-                except (ValueError, azure_market.InventoryError):
+                except (ValueError, azure_market.InventoryError) as error:
                     result["status"] = "PARTIAL" if result["targets"] else "NOT_SUBMITTED"
                     result["failedOfferId"] = target_row["offerId"]
+                    result["failureCode"] = ("approved-overwrite-changed"
+                                             if "approved overwrite content changed" in str(error)
+                                             else "recheck-failed")
                     persist()
                     click.echo(json.dumps(result, indent=2))
                     raise click.ClickException("offer recheck failed before submission; remaining writes stopped") from None

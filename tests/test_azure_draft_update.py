@@ -46,6 +46,9 @@ def apply_payload(tree, payload):
 
 class AzureDraftUpdateTests(unittest.TestCase):
     def setUp(self):
+        policy = mock.patch.object(draft, "multi_version_enabled", return_value=True)
+        policy.start()
+        self.addCleanup(policy.stop)
         self.tree = tree_fixture()
         self.values = ["latest", "0.92.3", "0.91.0", "0.92.3"]
         self.payload, self.mapping = service.build(self.tree, ITEM, self.values, "test1234")
@@ -83,7 +86,7 @@ class AzureDraftUpdateTests(unittest.TestCase):
         self.assertEqual(service.explicit_versions(["8.3-apache", "8.3-fpm"]),
                          ["8.3-apache", "8.3-fpm"])
 
-    def test_each_display_version_gets_a_plan_without_multiversion_flag(self):
+    def test_each_display_version_gets_a_plan_for_a_multiversion_app(self):
         result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.91.0", "latest"])
         self.assertEqual(len(result), 2)
         self.assertIn("Activepieces 0.92 Community Edition", result[0]["name"])
@@ -97,6 +100,41 @@ class AzureDraftUpdateTests(unittest.TestCase):
             self.assertNotIn("latest", plan["name"])
             self.assertNotIn("for selection", plan["description"])
             self.assertNotIn("{", plan["description"])
+
+    def test_single_version_policy_returns_only_the_primary_release(self):
+        with mock.patch.object(draft, "multi_version_enabled", return_value=False):
+            self.assertEqual(service.plan_versions(ITEM, ["0.93.0", "0.92.3"]), ["0.93.0"])
+            self.assertEqual(len(service.render_plans(ITEM, service.plan_versions(ITEM, ["0.93.0", "0.92.3"]))), 1)
+
+    def test_multiple_existing_plans_require_the_multiversion_flag(self):
+        with mock.patch.object(draft, "multi_version_enabled", return_value=False):
+            with self.assertRaisesRegex(ValueError, "manages more than one version plan"):
+                service.require_plan_policy(ITEM, {"surplusPlans": ["release-2"]}, "test1234")
+        with mock.patch.object(draft, "multi_version_enabled", return_value=True):
+            service.require_plan_policy(ITEM, {"surplusPlans": ["release-2"]}, "test1234")
+        with mock.patch.object(draft, "multi_version_enabled", return_value=False):
+            service.require_plan_policy(
+                ITEM, {"surplusPlans": ["activepieces-ubuntu", "activepieces-debian"]}, "test1234"
+            )
+
+    def test_multiversion_plans_must_not_combine_with_os_variants(self):
+        tree = {"resources": [
+            {"$schema": draft.schema("plan"), "id": "plan/a", "identity": {"externalId": "standard"}},
+            {"$schema": draft.schema("plan-listing"), "plan": "plan/a",
+             "name": "Kafka 4.4 on Ubuntu 26.04 LTS"},
+            {"$schema": draft.schema("plan"), "id": "plan/b", "identity": {"externalId": "release-2"}},
+            {"$schema": draft.schema("plan-listing"), "plan": "plan/b",
+             "name": "Kafka 4.3 on CentOS 9"},
+        ]}
+        plans = [row for row in tree["resources"] if service.kind(row) == "plan"]
+        with mock.patch.object(draft, "multi_version_enabled", return_value=True):
+            with self.assertRaisesRegex(ValueError, "must use one OS"):
+                service.require_plan_os_axis(ITEM, [tree], plans, "ubuntu")
+            tree["resources"][3]["name"] = "Kafka 4.3 on Ubuntu 26.04 LTS"
+            service.require_plan_os_axis(ITEM, [tree], plans, "ubuntu")
+        with mock.patch.object(draft, "multi_version_enabled", return_value=False):
+            tree["resources"][3]["name"] = "Kafka 4.3 on CentOS 9"
+            service.require_plan_os_axis(ITEM, [tree], plans, "ubuntu")
 
     def test_patch_versions_sharing_one_display_version_are_disambiguated(self):
         result = service.render_plans({**ITEM, "hasEnterprise": True}, ["0.92.3", "0.92.4"])

@@ -16,8 +16,9 @@ def check(catalog, versions):
     for app, item in applications.items():
         try:
             with contextlib.redirect_stderr(io.StringIO()):
-                azure_draft.build(item, "review00", version_options=azure_draft_update.explicit_versions(releases.get(app, [])))
-                azure_draft_update.render_plans(item, releases.get(app, []))
+                plan_versions = azure_draft_update.plan_versions(item, releases.get(app, []))
+                azure_draft.build(item, "review00", version_options=plan_versions)
+                azure_draft_update.render_plans(item, plan_versions)
         except (ValueError, KeyError, TypeError) as error:
             # Render errors contain only field paths and authored public metadata.
             errors.append({"app": app, "error": str(error)})

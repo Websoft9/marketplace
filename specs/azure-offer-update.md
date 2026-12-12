@@ -37,6 +37,8 @@ publisher (`azure`) is not enabled for updates.
   rejected because the Azure image OS is a plan/image fact, not a copy variant.
   An explicit label is bound to the approval hash; pre-label approval artifacts
   remain valid for Auto and require a fresh review only when a label is forced.
+  Apply rechecks and drift rebuilds reuse the reviewed label, so the approved
+  title/alias projection is preserved before submission.
 
 ## Draft: full template refresh
 
@@ -271,6 +273,14 @@ performs offer-only edits and explicitly reports `planWritesAllowed: false`.
   non-numeric labels placed after numeric releases. The existing display renderer
   is retained. With no explicit version, no plan is updated or created. This changes
   the published-offer branch only; pure-draft authored mappings retain source order.
+- `multiVersion: true` is required for more than one version plan. Without it only
+  the first ordered release is selected for plan and listing copy. An existing offer
+  that manages more than one version slot stops before any write until the flag is
+  set or the offer is reduced to one version plan; plans and copy cannot silently
+  diverge. Application versions and OS variants are never cross-combined:
+  OS-variant plans are not version slots and are only allowed for single-version
+  applications. A multi-version app's selected version plans must all use the
+  template OS family.
 - Reserve full-version title matches globally before series matches. App name/ID,
   case, separators and attached versions are recognized (`odoo19` / `Odoo 19`).
   Numeric boundaries prevent `Odoo 1` from matching `Odoo 19`. A shared series that

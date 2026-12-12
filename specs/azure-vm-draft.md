@@ -187,10 +187,18 @@ softening it. The Azure template records outstanding claims in `reviewNotes`.
 `azure-draft update` refreshes an existing, never-published offer's English copy
 and updates exactly mapped existing plans for distinct explicit non-commercial versions.
 `latest` is ignored; if no eligible release remains, offer-level copy is
-refreshed and Plans are left untouched. This does not depend on the catalog's
-`multiVersion` flag. Plan names, summaries and descriptions use the same
-two-component application display version as the offer copy; exact releases
-are recorded in receipts; Plan IDs are stable source-position slots, not versions.
+refreshed and Plans are left untouched. Plan count and copy follow the catalog's
+`multiVersion` flag: without it the app has exactly one version plan and one
+advertised version; with it every eligible release becomes a plan and is
+advertised. Application versions and OS variants are never cross-combined:
+OS-variant plans are not version slots and are only allowed for single-version
+applications. A multi-version app uses one OS per offer; selected version plans
+on different OS families are rejected. An existing offer that manages more than
+one version slot but has no flag is rejected before any write, so plans and
+listing copy cannot silently diverge. Plan names, summaries and
+descriptions use the same two-component application display version as the offer
+copy; exact releases are recorded in receipts; Plan IDs are stable source-position
+slots, not versions.
 
 A version tag is never rejected for its shape. A leading `v` is removed, along
 with non-meaningful trailing segments such as `-lts`, `-latest`, `-management`,

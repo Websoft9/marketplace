@@ -260,13 +260,15 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     if mode not in MODES or state not in {"draft", "published"}:
         raise ValueError("unsupported update mode or publication state")
     template = read_json(draft.TEMPLATE)
+    template_os = template["planConfiguration"]["operatingSystem"]["type"]
     if state == "published":
         values = selection.order_versions(updates.explicit_versions(values))
-    generated = updates.render_plans(item, values)
+    versions = updates.plan_versions(item, values)
+    generated = updates.render_plans(item, versions)
     # Creation renderer enforces eight-character NEW IDs; the external ID here
     # is immutable and can be a legacy published identifier instead.
     authored = draft.build(item, "render00",
-                           version_options=updates.explicit_versions(values), label=label or "")
+                           version_options=versions, label=label or "")
     # Both Action modes synchronize offer configuration. Published offers use
     # copy-only existing-plan edits; never overwrite their price/image settings.
     if not contacts or not audience:
@@ -298,6 +300,8 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
     structure = {}
     if state == "draft":
         assignments, structure = updates.plan_mapping.match(tree, item["id"], generated, external)
+        updates.require_plan_policy(item, structure, external)
+        updates.require_plan_os_axis(item, [tree], [current for _, current in assignments], template_os)
         if structure["existingPlanCount"] == 0:
             # Keep source-order slot identities so the next ordinary draft update
             # targets the same IDs; only the creation/review order descends.
@@ -354,6 +358,11 @@ def build(tree, state, external, item, values, mode, contacts=None, audience=Non
             plan_report.update(structure)
     else:
         assignments, additions, structure = selection.select(tree, item, generated)
+        updates.require_plan_policy(item, structure, external)
+        updates.require_plan_os_axis(
+            item, [tree, *tree.get(selection.EVIDENCE_KEY, {}).values()],
+            [current for _, current in assignments], template_os,
+        )
         for rendered, current in assignments:
             plan = updates.clean(current)
             for key in ("lifecycleState", "created"):
