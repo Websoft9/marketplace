@@ -142,6 +142,19 @@ class AzurePlanSelectionTests(unittest.TestCase):
             assignments, _, _ = self.select(tree, ("19.0", "1.0"), item)
             self.assertEqual([row[1]["identity"]["externalId"] for row in assignments], ["nineteen", "one"])
 
+    def test_title_trademark_plan_names_still_match_existing_versions(self):
+        item = {**ITEM, "id": "mongodb", "trademark": "MongoDB"}
+        versions = ("9.0", "8.3", "8.0", "7.0")
+        labels = ("standard", "release-2", "release-3", "release-4")
+        tree = tree_with_plans(*[
+            {"id": label, "name": f"Document DB {version} Community Server on Ubuntu 26.04 LTS"}
+            for label, version in zip(labels, versions)])
+        assignments, additions, report = self.select(tree, versions, item)
+        self.assertEqual([row[1]["identity"]["externalId"] for row in assignments], list(labels))
+        self.assertFalse(additions)
+        self.assertFalse(report["skippedPlans"])
+        self.assertEqual(report["surplusPlans"], [])
+
     def test_exact_match_reserved_before_series_and_ambiguous_series_reported(self):
         tree = tree_with_plans({"id": "series", "name": "Activepieces 19"},
                                {"id": "precise", "name": "Activepieces 19.1"})

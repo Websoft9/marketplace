@@ -7,7 +7,7 @@ from collections import Counter
 from datetime import datetime
 
 from . import azure_plan_mapping, os_catalog
-from .offer import digest
+from .offer import branding_values, digest, load_special_cases
 
 
 POLICY_VERSION = 2
@@ -78,10 +78,15 @@ def newest(candidates):
     return winners[0] if len(winners) == 1 else None
 
 
-def title_version(name, item):
-    names = {item["id"], item["trademark"]}
+def title_version(name, item, title_names=()):
+    # Existing plans may have been authored with a reviewed titleTrademark
+    # (for example Document DB) while current templates use the catalog
+    # trademark. Accept both so a wording change does not orphan the plan.
+    names = {item["id"], item["trademark"], *title_names}
     values = set()
     for app in names:
+        if not app:
+            continue
         expression = r"(?<![a-z0-9])" + re.escape(app) + r"[\s_-]*(?:v(?:ersion)?[\s_-]*)?(\d+(?:\.\d+)*)(?![a-z0-9.])"
         for match in re.finditer(expression, name, re.IGNORECASE):
             values.add(tuple(int(part) for part in match[1].split(".")))
@@ -99,8 +104,12 @@ def version_score(candidate, rendered):
     return int(actual[:min(len(actual), len(target))] == target[:min(len(actual), len(target))])
 
 
-def select(tree, item, generated):
+def select(tree, item, generated, title_names=()):
     generated = ordered_plans(generated)
+    # A reviewed titleTrademark is an offer-title identity, not only cosmetic
+    # copy: older plans may still carry it, so match both branded and current
+    # catalog-trademark names instead of creating duplicates.
+    title_names = {*title_names, branding_values(item, load_special_cases())["titleTrademark"]}
     plans = [row for row in tree["resources"] if kind(row) == "plan"]
     report = {"policyVersion": POLICY_VERSION, "planWritesAllowed": True,
               "expectedPlanCount": len(generated), "existingPlanCount": len(plans),
@@ -163,7 +172,8 @@ def select(tree, item, generated):
         dates = {date for row in snapshots if (date := created(row)) is not None}
         date = next(iter(dates)) if len(dates) == 1 else None
         candidate = {"plan": plan, "planId": external, "status": status, "created": date,
-                     "name": listings[0]["name"], "titleVersion": title_version(listings[0]["name"], item)}
+                     "name": listings[0]["name"],
+                     "titleVersion": title_version(listings[0]["name"], item, title_names)}
         candidates.append(candidate)
         report["candidates"].append({"planId": external, "status": status,
                                      "created": date.isoformat() if date else None,

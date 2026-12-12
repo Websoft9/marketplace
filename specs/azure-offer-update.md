@@ -282,9 +282,13 @@ performs offer-only edits and explicitly reports `planWritesAllowed: false`.
   applications. A multi-version app's selected version plans must all use the
   template OS family.
 - Reserve full-version title matches globally before series matches. App name/ID,
-  case, separators and attached versions are recognized (`odoo19` / `Odoo 19`).
-  Numeric boundaries prevent `Odoo 1` from matching `Odoo 19`. A shared series that
-  cannot uniquely distinguish target releases is reported as ambiguous, not guessed.
+  reviewed `titleTrademark` (for example `Document DB`), case, separators and
+  attached versions are recognized (`odoo19` / `Odoo 19`). A reviewed branding
+  name is matched together with the catalog trademark so changing plan copy from
+  branded wording back to the catalog trademark updates existing plans instead of
+  treating them as unknown. Numeric boundaries prevent `Odoo 1` from matching
+  `Odoo 19`. A shared series that cannot uniquely distinguish target releases is
+  reported as ambiguous, not guessed.
 - Within equal-strength matches, new Draft plans precede Live/Preview candidates;
   within that pool, choose the newest creation time. For remaining unmatched releases,
   allocate remaining candidates by the same Draft-first/newest rule. Each existing
