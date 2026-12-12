@@ -101,6 +101,16 @@ class AzureDraftUpdateTests(unittest.TestCase):
             self.assertNotIn("for selection", plan["description"])
             self.assertNotIn("{", plan["description"])
 
+    def test_plan_names_keep_catalog_trademark_when_offer_title_uses_branding(self):
+        item = {**ITEM, "id": "mongodb", "trademark": "MongoDB", "hasenterprise": True}
+        listing = draft.build(item, "test1234", version_options=["8.0.1"])["resources"][1]
+        self.assertTrue(listing["title"].startswith("Document DB on Azure"))
+        result = service.render_plans(item, ["8.0.1"])
+        self.assertEqual(len(result), 1)
+        self.assertIn("MongoDB 8.0 Community Server", result[0]["name"])
+        for field in ("name", "summary", "description"):
+            self.assertNotIn("Document DB", result[0][field])
+
     def test_single_version_policy_returns_only_the_primary_release(self):
         with mock.patch.object(draft, "multi_version_enabled", return_value=False):
             self.assertEqual(service.plan_versions(ITEM, ["0.93.0", "0.92.3"]), ["0.93.0"])

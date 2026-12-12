@@ -62,7 +62,7 @@
     },
     "plan": {
       "id": "standard",
-      "name": "{branding.titleTrademark}{versions.choice}{editions.labelSpaced} on {os.display}",
+      "name": "{catalog.trademark}{versions.choice}{editions.labelSpaced} on {os.display}",
       "summary": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure infrastructure. Operate over SSH with native Docker commands, or through the optional Websoft9 Console.",
       "summaryFallback": "{catalog.trademark}{versions.multi ? '' : versions.choice}{editions.labelSpaced} on Azure. Manage it over SSH or from the optional Websoft9 Console.",
       "description": "Virtual machine image with {catalog.trademark}{versions.included}{editions.labelSpaced}, {catalog.BundledComponents | join: ', ', ', '}Nginx and Docker Compose. Operate it over SSH with the native Docker CLI, or through the optional Websoft9 Console."
@@ -158,7 +158,7 @@
     "draftSetup.plan uses the same catalog/branding/versions/editions placeholders as listingCopy. Selected explicit non-commercial versions, excluding latest, occupy stable source-order slots standard, release-2, release-3. Version tags are never rejected for shape: leading v and non-meaningful suffixes are removed, and colliding labels keep the original tag or full version so plan names stay distinct. Each plan description carries its own version, because Partner Center expects plan copy to show what differs between plans; rendering fails when two plans would share identical summary or description text. complete creates exactly one overview per selected version only when no plans exist; updates retain existing IDs through exact mapping. Copy-only update leaves technical configuration unchanged; SSH text does not establish port 22 access.",
     "Console app-store copy states the capability for every application and names at most one verified example through app-special-cases.json consoleExample. The base sentence stays app-store based so applications without a verified example still describe the same capability. An example may name only an application the Console app store actually offers for that image, and the rendered bullet stays at or under 110 characters.",
     "Application versions and the Websoft9 release come from the configured version source, never from a hardcoded Odoo example. Version availability and multiVersion curation are not proof of inclusion in a VM image.",
-    "Edition labels, title branding and multi-version curation reuse app-special-cases.json. Alias and body copy keep the catalog trademark; only the public title uses branding.titleTrademark.",
+    "Edition labels, title branding and multi-version curation reuse app-special-cases.json. Only the public offer title uses branding.titleTrademark; the alias, plan names, plan summaries/descriptions and body copy keep the catalog trademark.",
     "Initial draft creation includes copy only. The separate complete command can add standard legal terms, explicitly authorized reference contacts and preview audience, logos and plan overview. draftSetup.categories fills only a draft with no existing marketplace category selection; an existing selection is preserved and a malformed one stops the run. Images, versions and prices remain separate.",
     "Do not copy SLA, security guarantees, savings, image versions or private contacts from another offer."
   ],

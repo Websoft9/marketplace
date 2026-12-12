@@ -33,14 +33,16 @@ What is included, Built for ownership, Usage instructions, Data & update control
 Security, Free 24/7 support and Trademark statement. Sections contain escaped paragraph text and,
 where needed, `items` rendered as HTML `ul`/`li`; set `"ordered": true` to render the
 list as `ol`/`li`. Source HTML is never trusted. Optional `afterText` follows a
-section's list. The generic public title uses
-`branding.titleTrademark`, removing the previous automation-only wording.
+section's list. The generic public offer title uses
+`branding.titleTrademark`; plan names, aliases and body copy keep
+`catalog.trademark`.
 
 AWS and Azure share `version_values`, `edition_values`, `branding_values` and
 `app-special-cases.json`. Edition labels default to Community Edition only
 when `hasenterprise` is explicitly true; exceptions such as Community Server,
-Open Source, Open and Standalone override that label. Only titles use special
-branding (for example Document DB); aliases and body retain MongoDB.
+Open Source, Open and Standalone override that label. Only the public offer
+title uses special branding (for example Document DB); plan names, aliases and
+body retain MongoDB.
 `multiVersion` enables slash-separated versions only with at least two
 distinct non-commercial display versions. `latest`, enterprise and standalone
 `ee` builds are excluded; app versions retain at most two dotted components
